@@ -57,11 +57,11 @@ Panel {
     }
 
     function openQuickAdd() {
-        // Each monitor has its own bar-widget instance. Let the bar choose
-        // the instance on the focused monitor, then open only that overlay.
-        var focusedWidget = root.bar && typeof root.bar.findPanelWidget === "function"
-            ? root.bar.findPanelWidget(root.moduleName) : null;
-        if (!focusedWidget || focusedWidget !== root.hostWidget)
+        // The plugin bar API does not expose findPanelWidget or screen.
+        // Resolve our output from the anchor and only open on the focused one.
+        var monitor = Hyprland.focusedMonitor;
+        var screen = panel.screen;
+        if (!screen || !monitor || screen.name !== monitor.name)
             return;
 
         // Keep the quick-add overlay as the only active panel, so one Escape
@@ -89,7 +89,11 @@ Panel {
     }
 
     function setCenterHoverRevealSuppressed(value) {
-        if (root.bar && "centerHoverRevealSuppressed" in root.bar)
+        // Installed plugins receive a facade with a read-only property.
+        // Use its setter; retain the writable-property fallback for older shells.
+        if (root.bar && typeof root.bar.setCenterHoverRevealSuppressed === "function")
+            root.bar.setCenterHoverRevealSuppressed(value);
+        else if (root.bar && "centerHoverRevealSuppressed" in root.bar)
             root.bar.centerHoverRevealSuppressed = value;
     }
 
@@ -591,7 +595,7 @@ Panel {
 
     PanelWindow {
         id: quickAddWindow
-        screen: root.bar ? root.bar.screen : null
+        screen: panel.screen
         visible: root.quickAddOpen
         color: "transparent"
         exclusionMode: ExclusionMode.Ignore

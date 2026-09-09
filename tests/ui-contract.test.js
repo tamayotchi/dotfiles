@@ -76,8 +76,9 @@ test("panel exposes the global Quick Add overlay", () => {
   includes(panel, 'name: "quick-add"');
   includes(panel, "function openQuickAdd()");
   includes(panel, "function closeQuickAdd()");
-  includes(panel, 'root.bar.findPanelWidget(root.moduleName)');
-  includes(panel, "focusedWidget !== root.hostWidget");
+  includes(panel, "var monitor = Hyprland.focusedMonitor;");
+  includes(panel, "screen.name !== monitor.name");
+  includes(panel, "screen: panel.screen");
   includes(panel, "root.close();");
   includes(panel, "WlrLayer.Overlay");
   includes(panel, "WlrKeyboardFocus.Exclusive");
