@@ -7,14 +7,19 @@ local function git(dir, args)
 end
 
 local function web_url(remote)
-  local host, path = remote:match("^git@([^:]+):(.+)$")
+  remote = remote:gsub("%.git$", "")
+  local host, path = remote:match("^[^@/]+@([^:/]+):(.+)$")
   if not host then
-    host, path = remote:match("^%w+://[^@]*@?([^/]+)/(.+)$")
+    local rest = remote:match("^%w+://(.+)$")
+    if rest then
+      rest = rest:gsub("^[^/@]*@", "")
+      host, path = rest:match("^([^/]+)/(.+)$")
+    end
   end
   if not host then
     return nil
   end
-  return "https://" .. host .. "/" .. (path:gsub("%.git$", ""))
+  return "https://" .. host .. "/" .. path
 end
 
 local function copy_permalink()
