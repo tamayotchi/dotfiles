@@ -7,8 +7,6 @@
 !/layouts/
 !/mods/
 !/t3/
-!/mouse-trail/
-/mouse-trail/__pycache__/
 
 # App-generated editor support and runtime artifacts inside personal folders.
 **/*.d.ts

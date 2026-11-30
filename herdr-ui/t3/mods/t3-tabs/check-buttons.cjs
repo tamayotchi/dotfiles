@@ -207,8 +207,9 @@ assert.equal(calls.pop()[0], "t3-tabs.close-tab:b", "a middle press closes the t
 const chrome = load(path.join(__dirname, "../t3-chrome"));
 part = { footer: true };
 root = chrome.render();
-for (const id of ["settings", "t3-settings"]) assert.equal(click(root, id).style.h, 32);
-assert.deepEqual(calls.splice(0).map(c => c[0]), ["app.settings", "t3-tabs.settings"]);
+for (const id of ["settings", "t3-settings"]) assert.equal(find(root, id), null);
+assert.equal(click(root, "clean-up").style.h, 32);
+assert.deepEqual(calls.splice(0).map(c => c[0]), ["t3-tabs.cleanup"]);
 part = {};
 root = chrome.render();
 assert.equal(find(root, "sidebar-mode"), null, "the mode is a setting and ⌘⇧L, not a brand-bar button");

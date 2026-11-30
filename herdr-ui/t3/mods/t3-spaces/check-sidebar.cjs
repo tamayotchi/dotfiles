@@ -455,8 +455,8 @@ for (const width of [208, 256]) {
     assert.ok(named(), "room for it whole, the name");
   }
   const footer = f.load("t3-chrome", { footer: true });
-  const settings = find(footer.render(cx), "settings");
-  assert.deepEqual([settings.style.h, settings.style.w, settings.items[0].style.size, settings.style.accessibility_label], [32, 32, 16, "Settings"], "as T3's footer: 32px icon buttons");
+  const cleanup = find(footer.render(cx), "clean-up");
+  assert.deepEqual([cleanup.style.h, cleanup.style.w, cleanup.items[0].style.size, cleanup.style.accessibility_label], [32, 32, 16, "Clean up"], "the footer keeps its 32px Clean up button");
   assert.equal(find(footer.render(cx), "app-update"), null, "no update, no restart");
   f.ui.updates = { app: { ready: "0.9.1" } };
   const update = find(footer.render(cx), "app-update");
@@ -481,8 +481,8 @@ for (const width of [208, 256]) {
   delete f.slots["sidebar-lists"];
   const groups = ["pinned", "sp-s0"].map(id => find(ag.render(cx), id).style);
   assert.deepEqual([groups[0].h, groups[1].h], [32, 32], "T3's shelf and folder header");
-  fire(settings, "on_click", {}, cx);
-  assert.deepEqual(f.calls.pop(), ["app.settings", {}]);
+  fire(cleanup, "on_click", {}, cx);
+  assert.deepEqual(f.calls.pop(), ["t3-tabs.cleanup", {}]);
 }
 
 {
@@ -1806,7 +1806,7 @@ async function checkInbox() {
     fire(views[3].render(cx), "on_hover", true, cx); // A pane's buttons show while its header is hovered.
     for (const view of views) for (const n of walk(view.render(cx))) if (n.hoverStyle.text_color) assert.ok(!walk(n).some(c => c.kind === "svg"), `${n.key}: a hover style can't brighten its icon`);
     const rest = f.theme().dim, bright = f.theme().foreground;
-    for (const [view, id] of [[views[0], "sidebar-toggle"], [views[1], "t3-settings"], [views[7], "tab-new"], [views[4], "space-new"], [views[5], "ag-sort"]]) {
+    for (const [view, id] of [[views[0], "sidebar-toggle"], [views[1], "clean-up"], [views[7], "tab-new"], [views[4], "space-new"], [views[5], "ag-sort"]]) {
       const color = () => find(view.render(cx), id).style.text_color;
       assert.equal(color(), rest, `${id} at rest`);
       fire(find(view.render(cx), id), "on_hover", true, cx);
@@ -1852,12 +1852,12 @@ async function checkInbox() {
     assert.equal(find(ag.render(cx), "status-t0").style.accessibility_label, strings(mark().style.content)[0]);
     over(false);
     assert.equal(strings(mark().style.content).length, 0);
-    assert.equal(find(footer.render(cx), "tip-settings").style.anchor, "bottom_center");
+    assert.equal(find(footer.render(cx), "tip-clean-up").style.anchor, "bottom_center");
   }
   {
     // Whatever opens over its button covers it, and the pointer may not move: it doesn't stay lit.
     const f = fixture(256), footer = f.load("t3-chrome", { footer: true }), agents = f.load("t3-agents"), inbox = f.load("t3-inbox");
-    for (const [view, id] of [[footer, "settings"], [agents, "ag-sort"], [inbox, "inbox-new-tab"]]) {
+    for (const [view, id] of [[footer, "clean-up"], [agents, "ag-sort"], [inbox, "inbox-new-tab"]]) {
       fire(find(view.render(cx), id), "on_hover", true, cx);
       assert.equal(view.hot, id);
       fire(find(view.render(cx), id), "on_click", {}, cx);
@@ -2284,12 +2284,12 @@ async function checkInbox() {
     // shows with the keyboard on it what it shows hovered, and Enter does what the pointer does.
     const f = fixture(256), tabs = f.load("t3-tabs"), ag = f.load("t3-agents"), sp = f.load("t3-spaces"), footer = f.load("t3-chrome", { footer: true }), brand = f.load("t3-chrome");
     const on = (mod, id) => { mod.fs.keyboard = true; mod.fs.handles.set(id, { focus() {}, is_focused: () => true }); };
-    for (const [view, id] of [[tabs, "tab-b0"], [tabs, "sidebar-toggle"], [ag, "ag-t0"], [ag, "ag-sort"], [sp, "space-s0"], [sp, "space-new"], [footer, "settings"], [brand, "sidebar-toggle"]]) {
+    for (const [view, id] of [[tabs, "tab-b0"], [tabs, "sidebar-toggle"], [ag, "ag-t0"], [ag, "ag-sort"], [sp, "space-s0"], [sp, "space-new"], [footer, "clean-up"], [brand, "sidebar-toggle"]]) {
       const node = find(view.render(cx), id);
       if (node) assert.equal(node.style.tab_index, undefined, `${id} takes no keyboard from a terminal when pressed`);
     }
     f.state["t3.focus"] = "on";
-    for (const [view, id] of [[ag, "ag-t0"], [ag, "ag-sort"], [ag, "fold-t0"], [sp, "space-s0"], [sp, "space-new"], [footer, "settings"], [footer, "t3-settings"], [brand, "sidebar-toggle"], [brand, "home"], [tabs, "tab-b0"]])
+    for (const [view, id] of [[ag, "ag-t0"], [ag, "ag-sort"], [ag, "fold-t0"], [sp, "space-s0"], [sp, "space-new"], [footer, "clean-up"], [brand, "sidebar-toggle"], [brand, "home"], [tabs, "tab-b0"]])
       assert.equal(find(view.render(cx), id).style.tab_index, 0, `${id} is a stop`);
     assert.equal(find(f.load("t3-tabs", { part: "end" }).render(cx), "tab-new").style.tab_index, 0);
     // Tab's × and the pin come with the keyboard, as with the pointer.
