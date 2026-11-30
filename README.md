@@ -43,7 +43,7 @@ Current expected links:
 ~/.pi/agent/bin/subagent      -> ~/dotfiles/pi/extensions/subagent/subagent.ts
 ```
 
-Herdr configs are saved copies, not live symlinks. Renaming `herdr/` to `herdr-tui/` does **not** rename the app's `~/.config/herdr/` directory. The existing TUI config is preserved as-is; the desktop snapshot excludes generated files and session state.
+Herdr's personal T3 desktop layout, mods and merged keys are linked from `herdr-ui/` (see its [link notes](herdr-ui/README.md)); other Herdr configs are snapshots. Renaming `herdr/` to `herdr-tui/` does **not** rename the app's `~/.config/herdr/` directory. The existing TUI config is preserved as-is; the desktop snapshot excludes generated files and session state.
 
 Before changing a link, check what already exists:
 

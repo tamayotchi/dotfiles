@@ -6,9 +6,13 @@
 !/settings.json
 !/layouts/
 !/mods/
+!/t3/
+!/mouse-trail/
+/mouse-trail/__pycache__/
 
 # App-generated editor support and runtime artifacts inside personal folders.
 **/*.d.ts
+!/t3/types/**/*.d.ts
 **/jsconfig.json
 **/*.error
 **/node_modules/
