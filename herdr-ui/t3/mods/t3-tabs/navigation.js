@@ -637,14 +637,14 @@ export function navigation(beforeAsk = (_cx) => {}, core = { checking: () => che
     };
   }
 
-  function tabOrder() {
+  function tabOrder(spaceTabs) {
     const observation = advance(), w = work(observation);
-    return { w, tabs: visibleTabs(w), home: observation.home };
+    return { w, tabs: spaceTabs ? w?.space.tabs ?? [] : visibleTabs(w), home: observation.home };
   }
 
   // The next or previous tab the bar shows, going around.
-  function walkTabs(by) {
-    const { w, tabs: list } = tabOrder();
+  function walkTabs(by, spaceTabs) {
+    const { w, tabs: list } = tabOrder(spaceTabs);
     if (!list.length) return;
     run("tab.select", { id: list[(list.findIndex(c => c.id === w.shownTab) + by + list.length) % list.length].id });
   }
@@ -654,7 +654,7 @@ export function navigation(beforeAsk = (_cx) => {}, core = { checking: () => che
     get atHome() { return atHome(); },
     advance,
     nextCard,
-    async handle(command, cx) {
+    async handle(command, cx, spaceTabs = false) {
       if (command === "close-tab-confirm") await closeTab(focused()?.tab, cx, null, true);
       else if (command === "close-tab") await closeTab(focused()?.tab, cx);
       else if (command === "close-pane") await closePane(focused()?.pane, cx);
@@ -731,15 +731,15 @@ export function navigation(beforeAsk = (_cx) => {}, core = { checking: () => che
       else if (command === "space-next") walkSpaces(1);
       else if (command === "space-prev") walkSpaces(-1);
       else if (command.startsWith("tab:")) {
-        const c = tabOrder().tabs[Number(command.slice("tab:".length)) - 1];
+        const c = tabOrder(spaceTabs).tabs[Number(command.slice("tab:".length)) - 1];
         if (c) run("tab.select", { id: c.id });
       }
-      else if (command === "tab-next") walkTabs(1);
-      else if (command === "tab-prev") walkTabs(-1);
+      else if (command === "tab-next") walkTabs(1, spaceTabs);
+      else if (command === "tab-prev") walkTabs(-1, spaceTabs);
     },
-    frame() {
-      const { w, tabs, home } = tabOrder();
-      return { tabs, atHome: home, context: context(w, tabs) };
+    frame(spaceTabs = false) {
+      const { w, tabs, home } = tabOrder(spaceTabs);
+      return { tabs, atHome: home, context: spaceTabs ? null : context(w, tabs) };
     },
   };
   return api;

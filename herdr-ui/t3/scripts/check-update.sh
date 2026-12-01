@@ -54,8 +54,11 @@ mode() { stat -c '%a' "$1" 2>/dev/null || stat -f '%Lp' "$1"; }
 
 # Stops first: the mods stay as they were.
 # A mod the layout names that's neither here nor in the app: Herdr would start on its own layout instead.
+stock_viewers() { for m in files changes; do mkdir -p "$1/mods/$m"; touch "$1/mods/$m/main.js"; done; }
+stock_viewers "$app"
 reject_preflight "$app" workspace-status 'missing workspace-status'
 empty_mod="$tmp/empty-mod"
+stock_viewers "$empty_mod"
 mkdir -p "$empty_mod/mods/workspace-status"
 reject_preflight "$empty_mod" workspace-status 'empty workspace-status'
 mkdir "$app/mods/workspace-status"
@@ -123,7 +126,7 @@ case "$out" in *"kept, not in the repo: cmd-x = mine"*) ;; *) echo "FAIL check-u
 # The Review extra's review is the space panel's page, after Files; no id twice.
 pages='[.. | objects | select(.id? == "panel-body") | .children[].id] | join(",")'
 unique='[.. | objects | .id? | strings] | length == (unique | length)'
-is "$pages" "$layout" files,panel-empty,review
+is "$pages" "$layout" files,changes,panel-agents,review
 is "$unique" "$layout" true
 
 # rsync --delete would remove the installed entry, so the copied source must have one too.
@@ -151,15 +154,15 @@ update >/dev/null
 is "$review_blocks" "$layout" "$(printf '%s\n' "$legacy" | jq -cS '[.]')"
 is '(.. | objects | select(.content?.mod? == "t3-theme-export"))' "$layout" "$(printf '%s\n' "$export_block" | jq -cS .)"
 is '(.. | objects | select(.id? == "panel-body") | .active)' "$layout" review
-is "$pages" "$layout" files,panel-empty,review
+is "$pages" "$layout" files,changes,panel-agents,review
 is "$unique" "$layout" true
 
 # Uninstall the extras while the layout still names them, including the Review bar in the tab row.
 rm -rf "$app/mods/pulls-review" "$app/mods/review" "$app/mods/t3-theme-export"
 update >/dev/null
 is '[.. | objects | .mod? | strings | select(. == "pulls-review" or . == "review" or . == "t3-theme-export")]' "$layout" '[]'
-is "$pages" "$layout" files,panel-empty
-is '(.. | objects | select(.id? == "panel-body") | .active)' "$layout" panel-empty
+is "$pages" "$layout" files,changes,panel-agents
+is '(.. | objects | select(.id? == "panel-body") | .active)' "$layout" files
 ok test ! -e "$app/mods/pulls-review"
 ok test ! -e "$app/mods/review"
 ok test ! -e "$app/mods/t3-theme-export"
@@ -178,6 +181,7 @@ reject_preflight "$app" absent-popover 'missing nested popover'
 held="$tmp/overlap-home"
 other="$tmp/other-home"
 mkdir -p "$held/mods/workspace-status" "$other/mods/workspace-status" "$tmp/bin"
+stock_viewers "$held"; stock_viewers "$other"
 touch "$held/mods/workspace-status/main.js" "$other/mods/workspace-status/main.js"
 mkdir "$held/layouts"
 cp "$src/layouts/herdr-t3.json" "$held/layouts/"

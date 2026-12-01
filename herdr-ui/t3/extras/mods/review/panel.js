@@ -10,7 +10,8 @@ import { surfaceActivate, surfaceAdd, surfaceOpenFile, surfaceNavigate, surfaceC
 /** Layout `node`'s descendant (or itself) with `id`, else null. */
 export const layoutNode = (node, id) => node?.id === id ? node : (node?.children ?? []).reduce((hit, c) => hit ?? layoutNode(c, id), null);
 const activeSpaceId = () => spaces().find(p => p.active)?.id;
-const panelSlots = () => (layoutNode(layout(), "panel-body")?.children ?? []).map(c => c.id);
+const panelSlots = (root = layout()) => (layoutNode(root, "panel-body")?.children ?? []).map(c => c.id);
+const agentsHidden = root => Boolean(root?.children?.some(n => n.id === "agents" && n.hidden));
 // A tab's instance name: later than now, any copy's last born, and any tab already kept for this space, so a tab closed and added again in one moment is still another.
 globalThis.t3LastBorn ??= 0;
 function newBorn(space = activeSpaceId()) {
@@ -20,7 +21,7 @@ function newBorn(space = activeSpaceId()) {
 
 /** `space`'s tabs and the active one; Review's only where the extra is installed. */
 export function surfacesFor(space = activeSpaceId(), slots = panelSlots()) {
-  const kept = shared(KEY.panels)?.[space], tabs = (kept?.tabs ?? []).filter(t => t.id !== "review" || slots.includes("review"));
+  const kept = shared(KEY.panels)?.[space], tabs = (kept?.tabs ?? []).filter(t => slots.includes(slot(t.id)));
   return { tabs, active: tabs.some(t => t.id === kept?.active) ? kept.active : tabs[0]?.id ?? null };
 }
 
@@ -36,15 +37,18 @@ export function surfaceBorn(id, space = activeSpaceId()) {
 export function panelState(space = activeSpaceId()) {
   const root = layout(), panel = layoutNode(root, "panel"), body = layoutNode(root, "panel-body"), work = layoutNode(root, "work");
   const slots = (body?.children ?? []).map(c => c.id);
-  return { open: Boolean(panel && !panel.hidden), page: body?.active ?? null, pages: slots, owns: slots.includes("panel-empty"),
-    wide: Boolean(panel && work?.hidden), ...surfacesFor(space, slots) };
+  const owns = slots.includes("panel-empty"), page = body?.active ?? null;
+  return { open: Boolean(panel && !panel.hidden), page, pages: slots, owns,
+    agentsHidden: agentsHidden(root), wide: Boolean(panel && work?.hidden), ...(owns ? surfacesFor(space, slots) : { tabs: [], active: page }) };
 }
 
 /** The tab bar's window part (t3-tabs' `window-end` block), in logical px, as t3-tabs draws it with the panel `open` or not;
  *  open, the panel head has its buttons. */
 export function windowEndPx(open, space = activeSpaceId()) {
   const atHome = Boolean(space) && space === shared(KEY.home);
-  return open ? 0 : (panelSlots().length && !atHome ? GROUP_GAP + 28 : 0) + (window()?.buttons ? 8 + 3 * 28 : 0);
+  if (open) return 0;
+  const root = layout();
+  return (panelSlots(root).length && !atHome ? GROUP_GAP + 28 : 0) + (agentsHidden(root) ? GROUP_GAP + 28 : 0) + (window()?.buttons ? 8 + 3 * 28 : 0);
 }
 
 // The panel shown or put away, the window part sized for it in the same go: the frame that shows the change has Details and
@@ -61,7 +65,7 @@ function sizeWindowEnd(open, space, force = false) {
   if (force || end.size?.px !== px) run("layout.resize", { id: "window-end", px });
 }
 
-const slot = (active) => active === "review" ? "review" : active ? "files" : "panel-empty";
+const slot = active => active?.startsWith("file:") ? "files" : active || "panel-empty";
 
 // The active space's record, only its fields: what an older build kept beside them goes at the first write.
 function save(want) {
@@ -87,7 +91,7 @@ export function activateSurface(id, keepDetails = false) {
   return true;
 }
 
-/** "files" or "review" added, or picked if it's there. In Herdr's own layout, its page shown. */
+/** A surface added, or picked if it's there. In Herdr's own layout, its page shown. */
 export function showPage(page, keepDetails = false) {
   const s = panelState();
   if (!s.pages.includes(page)) return false;
@@ -171,7 +175,7 @@ export function toggleWide() {
   const s = panelState();
   if (!s.open) return;
   setWide(!s.wide);
-  save({ wide: !s.wide });
+  if (s.owns) save({ wide: !s.wide });
 }
 
 // The Review extra's keys, by space id, that the layout reads: what each space's Review shows (its scope, written by Review's

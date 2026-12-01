@@ -10,7 +10,7 @@ const c = vm.createContext({ checking: () => false, View: class {}, div: element
   props: () => props, panelState: () => s, spaces: () => [{ id: 's', active: true, folder: '/space' }], panes: () => [], settings: () => ({ zoom: 2 }), window: win, shared: () => null,
   layout: () => ({ id: 'root', children: [{ id: 'panel', children: [{ id: 'panel-head', size: { px: 40 }, padding: [0, 12] }] }] }),
   showPage: id => calls.push(['add', id]), closeSurface: (id, mode) => calls.push(['close', id, mode]), activateSurface: id => calls.push(['select', id]),
-  hidePanel() {}, toggleWide() {}, updates: () => ({ app: {} }), openOverlay: p => calls.push(['overlay', p]), closeOverlay: () => calls.push(['dismiss']), run() {},
+  hidePanel() {}, updates: () => ({ app: {} }), openOverlay: p => calls.push(['overlay', p]), closeOverlay: () => calls.push(['dismiss']), run: (cmd,args) => calls.push([cmd,args]),
   reviewRepo: async () => ({ root: problem ? null : '/repo', problem }), workFolder: () => folder,
   REVIEW_STATUS: 'review.status', layoutNode: (n, id) => n?.id === id ? n : (n?.children ?? []).reduce((hit, x) => hit ?? c.layoutNode(x, id), null),
   nextCommand: () => new Promise(r => commands.push(r)),
@@ -31,6 +31,23 @@ const flush = () => new Promise(setImmediate);
 const mod = (p) => { props = p; const v = new c.Mod(); v.init({}, cx); return v; };
 
 (async () => {
+  const real = JSON.parse(fs.readFileSync(__dirname + '/../../layouts/herdr-t3.json', 'utf8'));
+  const body = c.layoutNode(real, 'panel-body');
+  assert.deepEqual(body.children.map(n => [n.id, n.content.mod]), [['files','files'], ['changes','changes'], ['panel-agents','t3-agents']]);
+  assert.ok(!real.children.some(n => n.id === 'agents'), 'no separate Agents column');
+  assert.equal(body.active, 'files');
+  s.pages = body.children.map(n => n.id);
+  const stock = mod(c.layoutNode(real, 'panel-head').content.props);
+  const stockHead = stock.render(cx);
+  assert.equal(find(stockHead, 'surface-add'), null);
+  assert.equal(find(stockHead, 'panel-wide'), null, 'no expand button on the right panel');
+  for (const id of ['files', 'changes', 'panel-agents']) {
+    find(stockHead, `stock-${id}`).handlers.on_click({}, cx);
+    assert.deepEqual(kit.plain(calls.pop()), ['layout.select', {stack:'panel-body',child:id}]);
+  }
+  find(stockHead, 'stock-lazygit').handlers.on_click({}, cx);
+  assert.deepEqual(kit.plain(calls.pop()), ['mod.open', {name:'tama-lazygit'}]);
+  s.pages = ['files', 'review', 'panel-empty'];
   // Open a surface: a row's letter, arrows and Enter pick; modified letters don't; Review greyed while it can't read here.
   problem = 'This tab\'s folder is not in a Git repository.';
   let view = mod({ part: 'surface-empty' }); await flush();
@@ -44,7 +61,11 @@ const mod = (p) => { props = p; const v = new c.Mod(); v.init({}, cx); return v;
   problem = ''; folder = '/repo/sub'; view.render(cx); await flush();
   key('r'); assert.deepEqual(calls.pop(), ['add', 'review']);
   s.pages = ['files', 'panel-empty']; assert.equal(find(view.surfaceView(t), 'surface-option-1'), null, 'uninstalled Review is absent');
-  s.pages = ['files', 'review', 'panel-empty'];
+  s.pages = ['files', 'changes', 'panel-empty'];
+  for (const part of ['surface-empty', 'surface-menu']) {
+    props = { part }; key('c'); assert.deepEqual(calls.pop(), ['add', 'changes']);
+  }
+  s.pages = ['files', 'review', 'changes', 'panel-empty'];
   for (const part of ['surface-empty', 'surface-menu']) {
     props = { part }; const clocks = [];
     new c.Mod().init({}, { ...cx, timer: { every: (ms) => clocks.push(ms), after() {} } });
@@ -84,7 +105,7 @@ const mod = (p) => { props = p; const v = new c.Mod(); v.init({}, cx); return v;
     assert.equal(find(root, 'panel-close').style.bg, '#ffffff12', 'the panel toggle, on while the panel shows: 7%');
   }
   // Buttons of one group stand 4 apart, as T3's PanelLayoutControls (t3-tokens P3): each fill its own rounded square.
-  assert.deepEqual([find(root, 'surface-arrows').style.gap, find(root, 'panel-controls').style.gap], [4, 4], '‹ › and ⤢ with the toggle, 4 apart');
+  assert.deepEqual([find(root, 'surface-arrows').style.gap, find(root, 'panel-controls').style.gap], [4, 4], 'arrow and panel groups use a 4px gap');
   {
     // The window's buttons stand here while the panel is open: named as the tab bar names them, and maximized, the middle one restores.
     const names = () => ['minimize', 'maximize', 'close'].map(cmd => find(head.panelHead(t), `panel-window-${cmd}`).style.accessibility_label);
@@ -95,7 +116,7 @@ const mod = (p) => { props = p; const v = new c.Mod(); v.init({}, cx); return v;
     assert.deepEqual(names(), ['Minimize', 'Restore', 'Close window']);
     c.window = was;
   }
-  assert.deepEqual(order(root, ['surface-scroll', 'surface-back', 'surface-next', 'panel-wide']), ['surface-scroll', 'surface-back', 'surface-next', 'panel-wide']);
+  assert.deepEqual(order(root, ['surface-scroll', 'surface-back', 'surface-next', 'panel-close']), ['surface-scroll', 'surface-back', 'surface-next', 'panel-close']);
   assert.equal(find(root, 'surface-back').style.opacity, 0.64, '‹ disabled at the start');
   assert.notEqual(find(root, 'surface-next').style.opacity, 0.64);
   for (let i = 0; i < 20; i++) find(head.panelHead(t), 'surface-next').handlers.on_click?.({}, cx);
@@ -109,7 +130,7 @@ const mod = (p) => { props = p; const v = new c.Mod(); v.init({}, cx); return v;
   // 1800 px wide, zoom 2: the head's mod (900 px, 450 logical) ends its padding's 12 in from the right; its strip starts there, + after two 100 tabs and their 4px gaps.
   assert.equal(menu.props.part, 'surface-menu');
   assert.deepEqual({ ...menu.at }, { x: 1800 - (12 + 450) * 2 + 2 * 104 * 2, y: (32 + 6) * 2 });
-  assert.equal(menu.height, 2 * 28 + 8, 'as tall as its rows');
+  assert.equal(menu.height, 3 * 28 + 8, 'as tall as its rows');
   // A press on + : under its box.
   calls.length = 0; const add = find(root, 'surface-add');
   add.handlers["on_mouse_down:left"]({ bounds: { x: 500, y: 10, width: 48, height: 48 } }, cx); add.handlers.on_click({}, cx);

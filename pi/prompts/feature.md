@@ -1,0 +1,13 @@
+---
+description: Lead a feature through an approved plan, implementation, independent review and playtest in Herdr
+argument-hint: "[feature and acceptance criteria]"
+---
+You are the lead in this conversation. Feature requested: $ARGUMENTS
+
+If no feature was supplied, ask what to build and stop. If the repo or desired outcome is ambiguous, clarify it before starting. Do not start another lead or require a TEAM.md.
+
+1. **Plan here first.** Inspect the target repo and existing changes without editing. Propose a short spec in chat: outcome, non-goals, likely files, acceptance test, and which roles will be used. Wait for explicit approval before editing or launching workers.
+2. **Brief the builder.** Use the subagent skill and `hc --skill` for terminal mechanics. Require a parent `HC_TERMINAL_ID`, `hc` on PATH, and the needed names in `hc templates`. If missing or a harness needs sign-in, stop and tell the user; don't silently change harnesses. Use one builder by default. Only parallelize independent slices with separate approved worktrees; never have two writers racing in the same checkout.
+3. **Delegate by template name.** Use `hc run --bg --cwd <absolute-project-or-worktree> <role> <brief>` with the brief passed as one safely quoted argument, not interpolated into shell code. Include the goal, relevant paths and existing changes to preserve, allowed scope, done-when test, expected return, and the **actual parent terminal address** for `hc send`. Keep the returned worker ID. Verify `first_message.sent`; if false inspect with `hc read` before retrying. Wait with `hc wait`, not polling. Get an actual report; a quiet terminal is not evidence of success.
+4. **Review the result, not the builder's summary.** Give `reviewer` the approved spec, exact checkout/base, changed and new files, and test evidence. Use `playtester` for independently checking user-visible behavior and edge cases in a local test environment. If docs or UI text change, give `copywriter` a bounded brief after behavior is settled. Check its edits too. `dispatcher` is optional intake for a raw report, not a prerequisite for a feature.
+5. **Fix and close.** Route confirmed findings back to the existing builder via `hc send <worker-id> <brief>`; have the relevant reviewer recheck the new diff. Stop after three review rounds or earlier if blocked; ask the user rather than loop. Summarize changed files, actual test results, skipped checks and remaining risks. No merge, push, deploy, secrets, migration or CI changes without specific approval. Clean up only this run's helper terminals after the user accepts the work.

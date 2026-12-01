@@ -4,7 +4,7 @@ import { View, div } from "gpui-kit";
 import { h_flex, v_flex, InputState, Input } from "gpui-base";
 import { theme, run, openOverlay, closeOverlay, props, setShared, spaces, settings, nextCommand, shared } from "herdr";
 import { glow } from "./tip.js";
-import { stopsInit, stopsEnd, stop, focusRoot, onStop } from "./focus.js";
+import { stopsInit, stopsEnd, stop, focusRoot, focusStop, onStop } from "./focus.js";
 import { KEY } from "./store.js";
 import { button, radiusOf } from "./button.js";
 import { trigger } from "./trigger.js";
@@ -99,6 +99,7 @@ function initConfirm(view, cx) {
   view.ask = cx.focus_handle();
   view.ask.focus();
   stopsInit(view, cx, "modal");
+  if (props()?.defaultCancel) focusStop(view, "confirm-no");
 }
 
 function confirmView(view) {
@@ -107,7 +108,7 @@ function confirmView(view) {
   return focusRoot(view, dialog("action-confirm", t).track_focus(view.ask)
     .on_key_down((e, cx) => {
       // On a button, Enter is the button's.
-      if (e.key === "enter") { if (onStop(view)) return; yes(); }
+      if (e.key === "enter") { if (onStop(view)) return; if (p.defaultCancel) done(); else yes(); }
       else if (e.key === "escape") done();
       else return;
       cx.stop_propagation();

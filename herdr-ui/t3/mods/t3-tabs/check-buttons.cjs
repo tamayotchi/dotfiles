@@ -8,7 +8,7 @@ const kit = require("./check-kit.js");
 const element = kit.elements(), { find } = kit;
 const t = { chrome: "#111111", background: "#222222", dim: "#555555", muted: "#777777", foreground: "#ffffff", hover: "#333333", selected: "#444444" };
 const calls = [], space = { id: "s", active: true, tabs: [] }, tab = { id: "b", active: true, named: true, name: "Task" };
-let part = { part: "end" }, platform = "windows", panelOpen = false, home = false;
+let part = { part: "end" }, platform = "windows", panelOpen = false, agentsHidden = false, home = false;
 const cx = { notify() {}, stop_propagation() {} };
 // Host reads a draw makes: each copies what it returns.
 const reads = { layout: 0, panel: 0, home: 0 };
@@ -17,12 +17,12 @@ const env = {
   Popup: { new: (_id, trigger) => element().child(trigger) },
   theme: () => t, props: () => part, settings: () => ({ zoom: 1 }), window: () => ({ platform, buttons: true }),
   spaces: () => [space], agents: () => [], terminals: () => [], panes: () => [], layout: () => { reads.layout++; return {}; }, shared: () => null,
-  sidebarParts: () => ({ stack: { active: "lists" } }), toggleLeft: () => 8, panelState: () => { reads.panel++; return { pages: ["files"], page: "files", tabs: [], open: panelOpen }; },
+  sidebarParts: () => ({ stack: { active: "lists" } }), toggleLeft: () => 8, panelState: () => { reads.panel++; return { pages: ["files"], page: "files", tabs: [], open: panelOpen, agentsHidden }; },
   tip: (_view, _t, _id, _label, el) => el, stop: (_view, _t, _id, el) => el, focusRoot: (_view, el) => el,
   glow: (view, id) => on => { view.hot = on ? id : null; }, within: () => false,
   tipCard: (_t, id) => element().id(id), FADE: {},
   run: (cmd, args) => calls.push([cmd, args]), newTab: s => calls.push(["new", s.id]), togglePanel: () => calls.push(["panel"]),
-  toggleWide: () => calls.push(["wide"]), hidePanel: () => calls.push(["hide"]), updates: () => ({ app: {} }), KEY: {}, REVIEW_STATUS: "review.status",
+  hidePanel: () => calls.push(["hide"]), updates: () => ({ app: {} }), KEY: {}, REVIEW_STATUS: "review.status",
   navigation: () => ({ get atHome() { reads.home++; return home; }, frame: () => ({ tabs: [tab], context: null }) }),
   subAgents: () => () => [], namer: () => p => p.title, programIcon: () => null,
   terminalByAddress: all => new Map(all.map(k => [k.address, k])),
@@ -84,10 +84,10 @@ panelOpen = false;
     const view = load(__dirname), ids = list => list.flatMap(b => b.content ? (part = b.content.props, drawn.filter(id => find(view.render(), id))) : []);
     const before = ids(blocks.slice(0, at)), after = ids(blocks.slice(at + 1)), state = `${mode}, panel ${open ? "open" : "closed"}`;
     assert.deepEqual(after, open ? [] : ["panel-toggle"], `only the closed panel's toggle follows Details (${state})`);
-    // 4 from Details to the closed panel's toggle, and from Lists' + to Details (P3).
-    const lead = (part = { part: "window" }, find(view.render(), "window-end").style.pl ?? 0), trail = (part = { part: "end" }, find(view.render(), "tabs-end").style.pr ?? 0);
-    assert.deepEqual([lead, trail], [open ? 0 : 4, mode === "lists" ? 4 : 0], `4 beside Details (${state})`);
-    assert.deepEqual(before, mode === "lists" ? ["tab-new"] : [], `Lists' + comes before Details (${state})`);
+    // Both sidebar modes use the layout's space tab strip, with + before Details.
+    const lead = (part = { part: "window" }, find(view.render(), "window-end").style.pl ?? 0), trail = (part = blocks.find(b => b.id === "tabs-end").content.props, find(view.render(), "tabs-end").style.pr ?? 0);
+    assert.deepEqual([lead, trail], [open ? 0 : 4, 4], `4 beside Details (${state})`);
+    assert.deepEqual(before, ["tab-new"], `+ comes before Details (${state})`);
   }
   env.window = wasWindow; env.sidebarParts = wasParts; panelOpen = false; part = { part: "window" };
 }
@@ -103,14 +103,15 @@ panelOpen = false;
 // panel.js sizes the window part as it shows or hides the panel (so that frame has Details where it ends up): the width it
 // gives is the width this part draws, each platform, panel open or closed.
 {
-  const scope = vm.createContext({ layout: () => ({ id: "root", children: [{ id: "panel-body", children: [{ id: "files" }] }] }), window: () => env.window(), GROUP_GAP: 4,
+  const scope = vm.createContext({ layout: () => ({ id: "root", children: [{ id: "panel-body", children: [{ id: "files" }] }, { id: "agents", hidden: agentsHidden }] }), window: () => env.window(), GROUP_GAP: 4,
     KEY: { home: "t3-tabs.home" }, shared: k => k === "t3-tabs.home" ? "h" : null, spaces: () => [{ id: home ? "h" : "s", active: true }] });
   vm.runInContext(fs.readFileSync(path.join(__dirname, "../../shared/panel.js"), "utf8").replace(/^import [^;]*;\r?\n/gm, "").replace(/^export /gm, "") + "\nglobalThis.windowEndPx = windowEndPx;", scope);
   part = { part: "window" };
   const was = env.window;
-  for (const atHome of [false, true]) for (const p of ["windows", "macos"]) for (const open of [false, true]) {
+  for (agentsHidden of [true, false]) for (const atHome of [false, true]) for (const p of ["windows", "macos"]) for (const open of [false, true]) {
     env.window = () => ({ platform: p, buttons: p !== "macos" }); panelOpen = open; home = atHome;
-    const el = load(__dirname).render(), drawn = (find(el, "panel-toggle") ? 4 + 28 : 0) + (find(el, "minimize") ? 8 + 3 * 28 : 0);
+    const el = load(__dirname).render(), drawn = (find(el, "panel-toggle") ? 4 + 28 : 0) + (find(el, "show-agents") ? 4 + 28 : 0) + (find(el, "minimize") ? 8 + 3 * 28 : 0);
+    assert.equal(Boolean(find(el, "show-agents")), agentsHidden && !open, "only the visible corner owns Show Agents");
     assert.equal(scope.windowEndPx(open), drawn, `${p}, panel ${open ? "open" : "closed"}${atHome ? ", at Home" : ""}`);
   }
   // At Home the panel's toggle isn't drawn, as +: the row folds there, too short for it. ⌥⌘B still opens the panel. Window
@@ -207,7 +208,9 @@ assert.equal(calls.pop()[0], "t3-tabs.close-tab:b", "a middle press closes the t
 const chrome = load(path.join(__dirname, "../t3-chrome"));
 part = { footer: true };
 root = chrome.render();
-for (const id of ["settings", "t3-settings"]) assert.equal(find(root, id), null);
+assert.equal(find(root, "t3-settings"), null);
+assert.equal(click(root, "settings").style.h, 32);
+assert.deepEqual(calls.splice(0).map(c => c[0]), ["app.settings"]);
 assert.equal(click(root, "clean-up").style.h, 32);
 assert.deepEqual(calls.splice(0).map(c => c[0]), ["t3-tabs.cleanup"]);
 part = {};
@@ -217,8 +220,9 @@ assert.equal(click(root, "sidebar-toggle").style.h, 28);
 assert.deepEqual(calls.splice(0).map(c => c[0]), ["t3-tabs.toggle-sidebar"]);
 part = { part: "panel" };
 root = chrome.render();
-for (const id of ["panel-wide", "panel-close"]) assert.equal(click(root, id).style.h, 28);
-assert.deepEqual(calls.splice(0), [["wide"], ["hide"]]);
+assert.equal(find(root, "panel-wide"), null);
+assert.equal(click(root, "panel-close").style.h, 28);
+assert.deepEqual(calls.splice(0), [["hide"]]);
 
 const pending = [], timedCx = { ...cx, timer: { after(ms, callback) { const task = { ms, callback, cancel() { this.cancelled = true; } }; pending.push(task); return task; }, every() { return { cancel() {} }; } } };
 const tick = ms => { const i = pending.findIndex(task => !task.cancelled && task.ms === ms); assert.notEqual(i, -1); pending.splice(i, 1)[0].callback(timedCx); };

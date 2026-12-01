@@ -3,9 +3,12 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
-import { agents, terminals, panes, spaces, focused, theme, layout, shared, setShared, setAgentOrder, settings, openOverlay, closeOverlay, props, nextCommand, window } from "herdr";
+import { agents, terminals, panes, spaces, focused, theme, layout, shared, setShared, setAgentOrder, settings, openOverlay, closeOverlay, props, nextCommand, run, window } from "herdr";
 import { descendants, notNews, ownStatus, subAgents, treeStatus } from "./tree.js";
 import { stopsInit, stopsEnd, focusRoot, enter } from "./focus.js";
+import { ghostButton, radiusOf } from "./button.js";
+import { tip } from "./tip.js";
+import { stop } from "./focus.js";
 import { trigger, hang } from "./trigger.js";
 import { menuKeys, litOnHover, litProp, propsLit } from "./list.js";
 import { MOTION, planMotion, flying, leavingRows } from "./motion.js";
@@ -88,11 +91,12 @@ export default class Agents extends View {
     });
   }
 
-  isFolded(id, initial = true) {
+  // Parent trees start open. Group headers pass their own default; saved choices win.
+  isFolded(id, initial = false) {
     return this.folded[id] ?? initial;
   }
 
-  toggleFold(id, cx, initial = true) {
+  toggleFold(id, cx, initial = false) {
     this.folded[id] = !this.isFolded(id, initial);
     localStorage.setItem("folded", JSON.stringify(this.folded));
     cx.notify();
@@ -252,7 +256,15 @@ export default class Agents extends View {
   render(cx) {
     const t = theme();
     if (props()?.sortMenu) return this.sortMenu(t);
-    const data = this.compute();
+    const root = /** @type {any} */ (layout()), rail = root?.children?.find(node => node.id === "agents");
+    const railToggle = () => {
+      const id = "agents-rail-toggle", label = "Hide Agents";
+      const control = ghostButton(this, t, id, { size: "sm", surface: "chrome", label,
+        icon: "mods/t3-agents/icons/panel-right.svg", act: () => run("layout.hide", { id: "agents" }),
+      });
+      return tip(this, t, id, label, stop(this, t, id, control, radiusOf("sm")), { below: true });
+    };
+    const data = this.compute(sidebarParts(root));
     const { sort, list } = data;
     const entries = agentEntries(this, t, data);
 
@@ -317,11 +329,11 @@ export default class Agents extends View {
             .items_center()
             .justify_between()
             .child(div().text_size(12).font_medium().text_color(t.muted).child("Agents"))
-            .child(
+            .child(h_flex().items_center()
               // Hung from the button, right edges together, as T3's menus. No press (the keyboard), the app's default.
-              trigger(this, t, "ag-sort", { icon: `mods/t3-agents/icons/${sort.icon}.svg`, label: `Sort agents: ${sort.label}`, closed: closedKey("t3-agents", "sort"),
-                onOpen: (b) => { openOverlay({ mod: "t3-agents", kind: "popup", width: SORT_WIDTH, height: 140, ...hang(b, SORT_WIDTH), props: { sortMenu: true, ...litProp(!b) } }); } }),
-            ),
+              .child(trigger(this, t, "ag-sort", { icon: `mods/t3-agents/icons/${sort.icon}.svg`, label: `Sort agents: ${sort.label}`, closed: closedKey("t3-agents", "sort"),
+                onOpen: (b) => { openOverlay({ mod: "t3-agents", kind: "popup", width: SORT_WIDTH, height: 140, ...hang(b, SORT_WIDTH), props: { sortMenu: true, ...litProp(!b) } }); } }))
+              .when(Boolean(rail), el => el.child(railToggle()))),
       )
       .when(list.length === 0, (el) =>
         el.child(div().px(16).py(24).text_center().text_size(12).line_height("16px").text_color(t.dim).child("No agent status yet. Agents show up here when they report their status. Older versions and agents inside tmux may not.")),

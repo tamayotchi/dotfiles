@@ -12,23 +12,11 @@ This directory mirrors the safe, versioned parts of `~/.pi`.
 
 ## Subagents
 
-`extensions/subagent` is a Git submodule of [`badlogic/pi-subagent`](https://github.com/badlogic/pi-subagent): observable, persistent Pi subagents running in tmux. It is loaded through `package.json` and contributes the `subagent` skill and the `/subagent` command automatically.
+Run Pi inside Herdr App and ask it to delegate, or use `/skill:subagent <task>`. The [subagent skill](skills/subagent/SKILL.md) reads the installed Herdr Core manual (`hc --skill`) on demand. Helpers run as interactive Herdr terminals and report back to the parent. No tmux, Pi extension, or CLI symlink is needed.
 
-Requirements: Node.js >= 22.19 and `tmux`.
+## Worktree jumps in Herdr App
 
-The CLI must be linked manually on each machine (`~/.pi/agent/bin` is on Pi's bash `PATH`):
-
-```bash
-ln -s ~/dotfiles/pi/extensions/subagent/subagent.ts ~/.pi/agent/bin/subagent
-```
-
-Update to the latest upstream:
-
-```bash
-cd ~/dotfiles && git submodule update --remote pi/extensions/subagent
-```
-
-Then run `/reload` in Pi.
+Use `/worktree-jump new fix-login` to continue this conversation in a new worktree or `/worktree-jump main` to return to the primary checkout. See [usage and recovery](extensions/herdr-worktree-jump/README.md).
 
 ## Intentionally not versioned
 

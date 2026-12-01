@@ -1,7 +1,7 @@
 // The agents list's rows and group headers, including their leaving ghosts.
 import { div, svg } from "gpui-kit";
 import { h_flex, Popup } from "gpui-base";
-import { run } from "herdr";
+import { run, openOverlay } from "herdr";
 import { namer } from "./name.js";
 import { focusAgent } from "./zoom.js";
 import { kidStatus, kidTree } from "./tree.js";
@@ -14,7 +14,7 @@ import { stop, within } from "./focus.js";
 import { MOTION, foldArrow } from "./motion.js";
 import { pin } from "./pins.js";
 import { openMenu } from "./menu.js";
-import { button, radiusOf } from "./button.js";
+import { button, ghostButton, radiusOf } from "./button.js";
 import { alpha } from "./color.js";
 
 // T3's one-line row and shelf or folder header, and its list's 1px between items (gap-px).
@@ -36,7 +36,7 @@ function duration(ms) {
 const agentMenu = (view, address) => (_e, cx) => { detailsFor(view, null, cx); openMenu(view, "agent", { address }, cx); };
 
 // `ghost`: drawn for its leaving, without handlers or ids the list uses.
-function agentSubRow(view, t, s, st, shown, card, ghost) {
+function agentSubRow(view, t, s, st, shown, ghost = false) {
   const k = s.k;
   const pic = programIcon(k.program, 14, t.foreground);
   const on = k.address === shown;
@@ -65,25 +65,25 @@ function agentSubRow(view, t, s, st, shown, card, ghost) {
       .child(div().min_w(0).truncate().when(on, (el) => el.font_medium()).text_color(on || over ? t.foreground : t.muted).child(name)))
     .child(agentStatus(view, t, { status: st }, "", ghost ? undefined : `sub-status-${k.address}`));
   if (ghost) return base;
+  const closeId = `sub-close-${k.address}`, closeLabel = `Close subagent: ${name}`;
+  const close = ghostButton(view, t, closeId, { size: "micro", icon: "mods/t3-agents/icons/x.svg", label: closeLabel,
+    act: () => openOverlay({ mod: "t3-actions", kind: "dialog", frame: "none", width: 512, props: {
+      actions: "confirm", title: `Close subagent “${name}”?`, yes: "Close", defaultCancel: true,
+      detail: `This stops ${k.address} and may stop its child agents.`, command: { name: "terminal.kill", args: { terminal: k.address } },
+    } }),
+  });
   return stop(view, t, rowId, base
+    .child(tip(view, t, closeId, closeLabel, stop(view, t, closeId, close, radiusOf("micro"))))
     .id(rowId)
-    .role("button").accessibility_label(name)
+    .role("button").cursor_pointer().accessibility_label(`Open sub-agent: ${name}`)
     .when(!on, el => el.hover(s => s.bg(t.hover)).active(s => s.bg(t.selected)))
     .on_hover((over, cx) => {
-      if (over) { view.hovered = rowId; detailsFor(view, rowId, cx); }
-      else if (view.hovered === rowId) { view.hovered = null; detailsFor(view, null, cx); }
+      if (over) { view.hovered = rowId; detailsFor(view, null, cx); }
+      else if (view.hovered === rowId) view.hovered = null;
       cx.notify();
     })
-    .on_mouse_move((e) => detailsAt(view, rowId, e))
     .on_mouse_down("right", agentMenu(view, k.address))
-    .on_click((_e, cx) => {
-      // The peek opens where the card stands: no fade, or the two overlap.
-      detailsFor(view, null, cx);
-      view.detailsOut = null;
-      cx.notify();
-      run("terminal.peek", { terminal: k.address });
-    })
-    .when([view.hovered, view.details, view.detailsOut].includes(rowId), (el) => el.child(card(name, rowId))), 6);
+    .on_click(() => run("terminal.peek", { terminal: k.address })), 6);
 }
 
 export function agentStatus(view, t, a, note = "", id) {
@@ -105,8 +105,8 @@ export function agentEntries(view, t, { list, all, shown, ps, sp, now, byPriorit
     const sub = (s) => {
       const st = kidStatus(s.k, listed);
       return { key: `sub-${s.k.address}`, h: ROW + STACK,
-        el: () => agentSubRow(view, t, s, st, shown, (name, key) => details(list.find((x) => x.address === s.k.address) ?? { ...s.k, space: a.space, space_name: a.space_name }, name, key)),
-        ghost: () => agentSubRow(view, t, s, st, shown, null, true) };
+        el: () => agentSubRow(view, t, s, st, shown),
+        ghost: () => agentSubRow(view, t, s, st, shown, true) };
     };
     if (!view.isFolded(a.address)) return [r, ...subs.map(sub)];
     // Folded, a sub-agent that needs the person still shows, hung straight from its parent.
@@ -114,23 +114,19 @@ export function agentEntries(view, t, { list, all, shown, ps, sp, now, byPriorit
     return [r, ...stuck.map((s, j) => sub({ k: s.k, depth: 0, lines: [j === stuck.length - 1 ? "└" : "├"] }))];
   };
 
-  // A fold's animated svg and its count brighten together.
-  const lit = (id) => (view.hot === id ? t.foreground : t.dim);
-  // As the shipped agents list: a parent's fold arrow, and folded, the count. Dim: the row's status
-  // carries any hidden child's urgency.
+  // Keep the toggle legible without hovering, even at a small desktop zoom.
   const fold = (a, subs, ghost) => {
-    const open = !view.isFolded(a.address), id = `fold-${a.address}`, color = ghost ? t.dim : lit(id);
+    const open = !view.isFolded(a.address), id = `fold-${a.address}`;
     const label = open ? "Collapse sub-agents" : "Expand sub-agents";
-    const base = button(t, ghost ? undefined : id, { size: "micro", wide: true, surface: "row", label, hot: !ghost && view.hot === id }).min_w(20)
-      .when(!open, (el) => el.child(String(subs.length)))
-      .child(foldArrow("t3-agents", ghost ? null : `${id}-arrow`, open, 12, color));
+    const base = button(t, ghost ? undefined : id, { variant: "outline", size: "xs", text: `${open ? "Hide" : "Show"} ${subs.length}`, label })
+      .cursor_pointer().child(foldArrow("t3-agents", ghost ? null : `${id}-arrow`, open, 14, t.foreground));
     if (ghost) return base;
     return tip(view, t, id, label, stop(view, t, id, base
       .on_hover(glow(view, id))
       .on_click((_e, cx) => {
         cx.stop_propagation();
         view.toggleFold(a.address, cx);
-      }), radiusOf("micro")));
+      }), radiusOf("xs")));
   };
 
   // A row's detail is what the agent is on, as the inbox, tabs and pane headers name it.

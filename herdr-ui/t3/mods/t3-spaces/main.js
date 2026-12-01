@@ -180,10 +180,11 @@ export default class Spaces extends View {
   // `sp`, `ps`: the draw's one read of spaces() and panes().
   grouped(t, sp, ps) {
     const rows = this.order.rows(sp, ps), lifting = Boolean(this.drag?.moved), here = sp.find(s => s.active)?.machine ?? null;
-    const draw = (r, ghost) => r.head ? this.repoHead(r, t, ps, ghost) : this.row(r, t, ps, ghost);
-    const entry = (r) => ({ key: r.head ? r.w.id : `space-${r.w.id}`, h: PITCH, m: r.w.machine ?? null, r, el: draw(r), ghost: () => draw(r, true) });
-    const plain = (key, m, draw) => ({ key, h: PITCH, m, el: draw(false), ghost: () => draw(true) });
     const remote = [...new Set([...rows.map(r => r.w.machine).filter(Boolean), ...this.machines.filter(m => !m.temporary).map(m => m.name), ...Object.keys(this.reconnecting)])].sort();
+    const nested = el => remote.length ? el.ml(16) : el;
+    const draw = (r, ghost) => nested(r.head ? this.repoHead(r, t, ps, ghost) : this.row(r, t, ps, ghost));
+    const entry = (r) => ({ key: r.head ? r.w.id : `space-${r.w.id}`, h: PITCH, m: r.w.machine ?? null, r, el: draw(r), ghost: () => draw(r, true) });
+    const plain = (key, m, draw) => ({ key, h: PITCH, m, el: nested(draw(false)), ghost: () => nested(draw(true)) });
     let known;
     const loading = m => {
       const layout = (known ??= machines()).find(k => k.name === m)?.layout;
@@ -205,7 +206,7 @@ export default class Spaces extends View {
       // Drawn as the agents list's shelves, T3's: the chevron at the row's end and its + as T3's folder has it.
       // By the row's id: this computer's m is null, which a cleared field would equal. Kept as Agents' headings are, as a leave can go missing.
       const head = hoverKept(this, "overMachine", `machine-${id}`, h_flex().id(`machine-${id}`).h(ROW).flex_none().mx(2).px(8).gap(8).items_center()
-        .text_size(12).font_medium().text_color(t.dim)
+        .rounded(6).bg(alpha(t.foreground, "0f")).text_size(12).font_medium().text_color(t.foreground)
         .role("button").accessibility_label(`${folded ? "Expand" : "Collapse"} ${m ?? "This computer"}`))
         // Its + and its Connect in a menu; asleep, with neither, it has none.
         .when(connected || (rebuilt && !repair?.busy), el => el.on_mouse_down("right", (_e, cx) => openMenu(this, "machine", { machine: m, connected, connect: rebuilt && !repair?.busy }, cx)))
@@ -218,8 +219,10 @@ export default class Spaces extends View {
         .child(svg(`mods/t3-spaces/icons/${m ? "server" : "monitor"}.svg`).size(14).ml(-1).flex_none())
         // The dot describes the machine, so it follows its name, however short.
         .child(h_flex().flex_1().min_w(0).gap(8).items_center()
-          .child(div().min_w(0).truncate().child(m ?? "This computer"))
+          .child(div().min_w(0).truncate().font_semibold().child(m ?? "This computer"))
           .child(tipMark(this, t, `machine-state-${id}`, connected ? "Connected" : (machine?.state ?? "asleep").replace(/_/g, " ").replace(/^./, c => c.toUpperCase()), div().size(6).rounded_full().flex_none().bg(connected ? t.ansi2 : t.dim)))
+          .child(div().flex_none().px(4).rounded(4).text_size(10).text_color(m ? t.accent : t.muted)
+            .bg(alpha(m ? t.accent : t.foreground, "18")).child(m ? "REMOTE" : "LOCAL"))
           .when(machine?.keeps_running_after_logout === false, el => el.child(trigger(this, t, `machine-logout-${id}`, {
             icon: "mods/t3-spaces/icons/circle-alert.svg", label: "Agents stop when you disconnect. Show the fix", size: "micro", surface: "row", color: t.blocked, open: false,
             onOpen: () => openOverlay({ mod: "machine-add", kind: "dialog", width: 560 }),

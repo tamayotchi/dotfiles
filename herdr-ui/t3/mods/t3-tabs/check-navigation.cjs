@@ -424,6 +424,34 @@ function keysBlock(f, over = {}) {
   return send;
 }
 
+async function checkSidebarPrefix() {
+  const f = fixture(), stack = f.slots.lists = { id: "sidebar-lists", active: "lists" };
+  const send = keysBlock(f), take = () => plain(f.calls.splice(0));
+  for (const dir of ["next", "prev"]) {
+    await send(`browse-${dir}`); assert.deepEqual(take(), [[`space.${dir}`, {}]]);
+  }
+  f.slots.sidebar.hidden = true;
+  await send("show-inbox");
+  assert.deepEqual(take(), [["layout.show", { id: "sidebar" }], ["layout.select", { stack: stack.id, child: "inbox" }]]);
+  stack.active = "inbox"; f.slots.sidebar.hidden = false;
+  await send("show-inbox"); assert.deepEqual(take(), []);
+  const rows = f.state["t3-inbox.rows"] = { order: ["t0", "vps/t2"], view: "t0", cards: 2 };
+  await send("browse-prev"); assert.deepEqual(take(), [], "no space fallback at the first card");
+  await send("browse-next"); assert.deepEqual(take(), [["agent.focus", { terminal: "vps/t2" }]]);
+  rows.view = "vps/t2";
+  await send("browse-prev"); assert.deepEqual(take(), [["agent.focus", { terminal: "t0" }]]);
+  await send("show-spaces"); assert.deepEqual(take(), [["layout.select", { stack: stack.id, child: "lists" }]]);
+}
+
+async function checkPanelPrefixes() {
+  const f = fixture(), pages = [];
+  const send = keysBlock(f, { showPage: page => pages.push(page) });
+  for (const page of ['changes', 'files', 'agents']) {
+    await send(`show-${page}`); await send(`show-${page}`);
+  }
+  assert.deepEqual(pages, ['changes', 'changes', 'files', 'files', 'panel-agents', 'panel-agents'], 'show the tab, never toggle it closed');
+}
+
 async function checkCleanupDispatch() {
   const { f } = cleanupFixture(), send = keysBlock(f);
   await send("cleanup");
@@ -1769,7 +1797,7 @@ async function checkPruningAndLinearScans() {
 }
 
 (async () => {
-  const additions = { noBookmarks: checkNoBookmarks, cleanup: checkCleanup, dispatch: checkCleanupDispatch, menu: checkMenuAtHome, unread: checkUnread, details: checkDetailsKey, missingFolder: checkNewTabMissingFolder, pruningAndLinear: checkPruningAndLinearScans };
+  const additions = { noBookmarks: checkNoBookmarks, cleanup: checkCleanup, dispatch: checkCleanupDispatch, sidebarPrefix: checkSidebarPrefix, panelPrefixes: checkPanelPrefixes, menu: checkMenuAtHome, unread: checkUnread, details: checkDetailsKey, missingFolder: checkNewTabMissingFolder, pruningAndLinear: checkPruningAndLinearScans };
   if (process.argv[2]) { await additions[process.argv[2]](); return; }
   for (const verify of Object.values(additions)) await verify();
   await check();

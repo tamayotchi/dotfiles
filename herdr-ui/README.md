@@ -5,9 +5,11 @@ The terminal UI config lives separately in `../herdr-tui/`.
 
 ## Personal T3 layout (live)
 
-Edit `t3/` here, not `~/herdr-t3` (the earlier standalone clone). The source is vendored from JinJieBeWater/herdr-t3 `f23efd3`, with a right-side Agents tree and a **Spaces | Inbox** switch above the left sidebar. Click either label or press **backtick, then `i`** to toggle. Spaces is the default. Clicking **New space** in the Inbox switches the left sidebar to Spaces so you can see the space you just created. If a machine picker opens, the sidebar waits until you choose a machine.
+Edit `t3/` here, not `~/herdr-t3` (the earlier standalone clone). The source is vendored from JinJieBeWater/herdr-t3 `f23efd3`, with an **Agents** tab in the right panel and a **Spaces | Inbox** switch above the left sidebar. Click either label or press **backtick, then `i`** to toggle. Spaces is the default. Inbox and Spaces share the same left-aligned tab row and **+** button: switching the sidebar keeps every tab of the active space in the same position. When a remote machine is present, the Spaces list shows **LOCAL** and **REMOTE** machine headers, with each machine’s spaces indented beneath it. Click a machine header to collapse or expand its spaces. Choose **Show panel → Agents** for the agent tree. It shares the same space as Files and Changes; hiding the panel does not stop any agents. In the right-hand Agents tree, live subagents start expanded. Click **Hide N** or **Show N** on the parent to toggle its tree, or click a helper’s name to open its terminal preview. The × at the right of its row asks before stopping that subagent; Cancel is selected by default. Clicking **New space** in the Inbox switches the left sidebar to Spaces so you can see the space you just created. If a machine picker opens, the sidebar waits until you choose a machine.
 
-Hover a finished agent card in Inbox and use **Close** (×) to close that agent's pane instead of moving its card to Settled. Snooze, the separate Settle menu/shortcut, and Clean up remain available. The sidebar footer keeps **Clean up** as its only permanent button; configuration is managed in dotfiles rather than through Settings buttons. **New tab in…** lists open spaces only; this layout does not bookmark project folders when you use them.
+The right panel uses Herdr’s built-in **Files** and **Changes**. Select **Changes** and a changed file to read its Git diff. **Lazygit** opens a keyboard-focused Herdr terminal peek in the same working folder, on the same machine (including `mac`). Press `q` to quit and return to the previous terminal. Dismissing the peek instead leaves Lazygit running; opening it again in that folder resumes it. No T3 file tabs or custom diff colors are used.
+
+Hover a finished agent card in Inbox and use **Close** (×) to close that agent's pane instead of moving its card to Settled. Snooze, the separate Settle menu/shortcut, and Clean up remain available. The bottom-left gear opens **Herdr Settings** for updates, machines, and other app preferences. **Clean up** stays beside it; the separate **T3 Settings** button is hidden. **New tab in…** lists open spaces only; this layout does not bookmark project folders when you use them.
 
 On this machine `~/.config/herdr-app/keys.json` points to `herdr-ui/keys.json` (personal and T3 bindings merged); `layouts/herdr-t3.{json,svg}` point into `t3/layouts/`. Installed T3 mod files are **hard links** into `t3/mods/` because Herdr does not reliably load mod-local SVGs through symlinks. Edits in place share an inode. After a Git checkout, atomic save or new file, refresh the mod links from `~/dotfiles/herdr-ui` (same filesystem required):
 
@@ -17,7 +19,7 @@ find "$PWD/t3/mods" -type f ! -name 'check*.cjs' ! -name gpui-kit.d.ts ! -name j
   while IFS= read -r -d '' src; do
     dst="$app/${src#"$PWD/t3/"}"
     mkdir -p "$(dirname "$dst")"
-    [[ "$src" -ef "$dst" ]] || ln -fT "$src" "$dst" || exit 1
+    [[ "$src" -ef "$dst" ]] || ln -f "$src" "$dst" || exit 1
   done
 ```
 
@@ -47,10 +49,12 @@ Press backtick, release, then:
 | Key | Action |
 | --- | --- |
 | `?` | All commands, with your prefix bindings shown first |
-| `b` | Toggle left sidebar |
+| `b` (also `e` in T3) | Toggle left sidebar |
+| `Shift+E` | Toggle right panel in T3 |
 | `c` | New tab |
 | `,` / `.` | Previous / next tab |
-| `[` / `]` | Previous / next space |
+| `1` / `2` | Show Spaces / Inbox in T3 (also opens a hidden left sidebar) |
+| `[` / `]` | Previous / next Inbox entry while Inbox is selected in T3; otherwise previous / next space |
 | `t` | New space |
 | `Shift+D` | Close space |
 | `x` | Ask before closing the current tab in T3, even an idle tab. Esc or Cancel keeps it open. |
@@ -59,8 +63,11 @@ Press backtick, release, then:
 | `Shift+R` | Rename tab (original shortcut) |
 | `h/j/k/l` | Focus left/down/up/right |
 | `\|` / `-` | Split right/down |
-| `f` | Zoom pane |
-| `Alt+g` | Lazygit popup (90% width/height) |
+| `Shift+F` | Zoom pane |
+| `g` then `g` (or `Alt+g`) | Open Lazygit with keyboard focus; no click needed |
+| `g` then `c` | Show the Changes tab in T3 |
+| `g` then `a` | Show the Agents tab in T3 |
+| `f` then `f` | Show the Files tab in T3 |
 | backtick | Type a literal backtick |
 | `Escape` | Cancel prefix |
 
@@ -75,6 +82,10 @@ The personal layout adds status dots, pane labels, quiet toasts and sidebar
 `j/k` navigation. The personal command palette initializes priority sorting and skips onboarding
 once on each new installation. Sounds are configured independently of toasts.
 The TUI's experimental pane-history option has no desktop equivalent.
+
+## Mac: live personal links
+
+On the Mac, `keys.json`, `settings.json`, `layouts/tamayotchi.{json,svg}`, and the `mods/tama-*` directories are symlinks to their matching paths under `~/dotfiles/herdr-ui/`. Pulling updates changes those installed files. When adding a personal link, first move any existing destination into a dated backup, preserving its relative path; stop if the backup fails. Link only these personal paths, never the whole app home. The optional `herdr-t3` layout uses the separate T3 mod hard links described above. Installing a layout does not require making it active.
 
 ## Manual restore
 

@@ -7,7 +7,9 @@ This repo intentionally does **not** include an install/bootstrap script anymore
 ## Layout
 
 - `pi/` -> current `~/.pi` config/package content, excluding runtime files and secrets
-  - `pi/extensions/subagent` -> Git submodule pointing to [`badlogic/pi-subagent`](https://github.com/badlogic/pi-subagent)
+  - `pi/skills/subagent` -> Pi delegation through Herdr App's `hc` CLI
+  - `pi/prompts/feature.md` -> `/feature` coordinates the worker roles in your current chat
+- [`herdr-core/templates/`](herdr-core/README.md) -> Herdr worker roles on each machine (`~/.config/herdr-core/templates`)
 - `hm/` -> small Home Assistant helper config/script from `~/hm`
 - `tmux/` -> tmux config from `~/.config/tmux/tmux.conf`
 - `nvim/` -> Git submodule pointing to [`tamayotchi/nvim`](https://github.com/tamayotchi/nvim)
@@ -40,7 +42,6 @@ Current expected links:
 ~/hm                          -> ~/dotfiles/hm
 ~/.config/tmux/tmux.conf      -> ~/dotfiles/tmux/tmux.conf
 ~/.config/nvim                -> ~/dotfiles/nvim
-~/.pi/agent/bin/subagent      -> ~/dotfiles/pi/extensions/subagent/subagent.ts
 ```
 
 Herdr's personal T3 desktop layout, mods and merged keys are linked from `herdr-ui/` (see its [link notes](herdr-ui/README.md)); other Herdr configs are snapshots. Renaming `herdr/` to `herdr-tui/` does **not** rename the app's `~/.config/herdr/` directory. The existing TUI config is preserved as-is; the desktop snapshot excludes generated files and session state.

@@ -26,6 +26,10 @@ const tabs = () => p.panelState().tabs.map(t => (t.id === p.panelState().active 
   p.togglePanel(); assert.deepEqual([ui.open, ui.page, tabs()], [true, 'panel-empty', '']);
   p.showPage('files'); p.openFile('a.js'); p.openFile('b.js'); p.openFile('a.js');
   assert.deepEqual([ui.page, tabs()], ['files', '*file:a.js file:b.js']);
+  ui.slots.push('changes');
+  p.showPage('changes'); p.showPage('changes');
+  assert.deepEqual([ui.page, tabs()], ['changes', 'file:a.js file:b.js *changes']);
+  p.closeSurface();
   p.showPage('review'); assert.deepEqual([ui.page, tabs()], ['review', 'file:a.js file:b.js *review']);
   // Its tab picked again: shown, and revealed again.
   p.activateSurface('file:b.js'); p.activateSurface('file:b.js');

@@ -11,7 +11,7 @@ import { toggleLeft, sidebarParts } from "./sidebar.js";
 import { brand, BRAND_FIXED, BRAND_GAP } from "./brand.js";
 import { initSettings, settingsView } from "./settings.js";
 import { KEY, closedKey } from "./store.js";
-import { panelState, showPage, hidePanel, toggleWide, activateSurface, closeSurface, reviewRepo, layoutNode, REVIEW_STATUS } from "./panel.js";
+import { panelState, showPage, hidePanel, activateSurface, closeSurface, reviewRepo, layoutNode, REVIEW_STATUS } from "./panel.js";
 import { workFolder } from "./terminal-context.js";
 import { stripAt, stripEnds, stripWheel, stripPage, stripFades } from "./scroll-strip.js";
 import { button as drawButton, radiusOf, GROUP_GAP } from "./button.js";
@@ -23,7 +23,7 @@ import { alpha } from "./color.js";
 
 // The space panel's surfaces (docs/adr/0017) that aren't a file: their names and icons. Review wears pulls.review's own mark,
 // as the Review bar does: a review, not a git command. In its colors, so an image.
-const PAGES = { files: ["Files", "folder-tree"], review: ["Review", "pulls-review", true] };
+const PAGES = { files: ["Files", "folder-tree"], changes: ["Changes", "file-diff"], "panel-agents": ["Agents", "layout-list"], review: ["Review", "pulls-review", true] };
 // The surface menus: as wide as t3-menu's, as tall as their rows and their 4 in (docs/internals/t3-tokens.md「菜单行」).
 const MENU_W = 220, menuHeight = (rows) => rows * MENU_ROW + 8;
 const zoomOf = () => Number(settings()?.zoom) || 1;
@@ -119,6 +119,7 @@ export default class WorkspaceChrome extends View {
     // Herdr draws again when a terminal's folder or the focus moves: that's when where the tab works can change.
     if (props()?.part?.startsWith("surface-") && props().part !== "surface-context") this.probeReview(cx);
     if (props()?.part?.startsWith("surface-")) return this.surfaceView(t);
+    if (props()?.part === "stock-panel") return this.panelHead(t, true);
     if (props()?.part === "panel") return this.panelHead(t);
     if (props()?.part === "sidebar-modes") {
       const active = sidebarParts(layout()).stack?.active;
@@ -182,6 +183,7 @@ export default class WorkspaceChrome extends View {
       // T3's footer, whatever height the layout gives the block (docs/internals/t3-tokens.md「规则」P3).
       return focusRoot(this, div().size_full().bg(t.chrome).px(8).pt(4).child(h_flex().h(32).gap(8).items_center()
         .child(h_flex().id("footer-buttons").flex_none().gap(GROUP_GAP).items_center()
+          .child(button("settings", "mods/t3-chrome/icons/settings.svg", "Herdr Settings", () => run("app.settings"), "app.settings"))
           // Clean up: what closes and what still runs, in the dialog t3-tabs opens (ADR 0020).
           .child(button("clean-up", "mods/t3-chrome/icons/trash-2.svg", "Clean up", () => run("t3-tabs.cleanup"), "t3-tabs.cleanup")))
         .child(noticeSlot)
@@ -228,7 +230,7 @@ export default class WorkspaceChrome extends View {
   // + 's menu: under its press, else (the panel's cmd-t) under where + stands: the head's mod ends its padding in from the
   // window's right, + after the tabs as the strip has them scrolled. A popup's `at` is in zoomed px.
   openSurfaceMenu(press) {
-    const z = zoomOf(), rows = panelState().pages.includes("review") ? 2 : 1;
+    const z = zoomOf(), rows = panelState().pages.filter(id => Object.hasOwn(PAGES, id)).length;
     let at = hang(press, 0, { align: "start", gap: 6 }).at;
     if (!at && this.headW) {
       const root = layout(), high = layoutNode(root, "panel-head")?.size?.px ?? 40;
@@ -239,13 +241,12 @@ export default class WorkspaceChrome extends View {
   }
 
   // The space panel's head (docs/internals/specs/space-panel.md): T3's tabs, + after them in the same scrolled strip, T3's arrows
-  // while it overflows, then widen and put away; its ends over its pages' rows (「规则」P3, R1). The rest of the row drags the window.
-  panelHead(t) {
-    const s = panelState(), space = spaces().find(p => p.active), z = zoomOf(), w = window();
+  // while it overflows, then the hide button; its ends over its pages' rows (「规则」P3, R1). The rest of the row drags the window.
+  panelStrip(t, s, button) {
+    const space = spaces().find(p => p.active);
     // Review's run for this space, marked as a tab's agent is.
     const word = space && shared(REVIEW_STATUS)?.[space.id];
     const mark = statusMark("mods/t3-chrome", t, word, 14);
-    const own = (el) => el.on_mouse_down("left", (_e, cx) => cx.stop_propagation());
     const widths = this.surfaceWidths;
     for (const id of Object.keys(widths)) if (!s.tabs.some(tab => tab.id === id)) delete widths[id];
     const page = (tab) => {
@@ -260,10 +261,6 @@ export default class WorkspaceChrome extends View {
         .on_click(() => activateSurface(id))
         .on_size_change((size, cx) => { const w = size.width / zoomOf(); if (widths[id] !== w) { widths[id] = w; cx.notify(); } }));
     };
-    const button = (id, icon, label, action, { key = undefined, size = /** @type {"xs" | "sm"} */ ("sm"), disabled = false } = {}) => tip(this, t, id, label, stop(this, t, id, drawButton(t, id, {
-      size, disabled, on: id === "panel-close" || (id === "panel-wide" && s.wide), icon: `mods/t3-chrome/icons/${icon}.svg`, label, hot: this.hot === id })
-      .when(!disabled, el => el.on_hover(glow(this, id)).on_click((_e, cx) => { this.hot = null; action(); cx.notify(); }))
-      .on_mouse_down("left", (_e, cx) => cx.stop_propagation()), radiusOf(size)), { action: key, below: true });
     const add = trigger(this, t, "surface-add", { icon: "mods/t3-chrome/icons/plus.svg", label: "Open a surface", size: "xs", below: true,
       closed: SURFACE_CLOSED, onOpen: (b) => this.openSurfaceMenu(b) });
     // The strip: the tabs, + (24) after them; the active tab in view (scroll-strip.js).
@@ -273,9 +270,7 @@ export default class WorkspaceChrome extends View {
     const at = stripAt(strip, { widths: sizes, gap: 4, room, focus: i, focusKey: `${space?.id}:${s.active}`, ready: s.tabs.every(tab => widths[tab.id]) });
     this.addX = sizes.slice(0, -1).reduce((sum, w) => sum + w + 4, 0);
     const ends = stripEnds(strip), over = (strip.over ?? 0) > 0;
-    return focusRoot(this, h_flex().id("panel-head").size_full().bg(t.chrome).gap(8).items_center()
-      // What the panel takes from the work column: the head, its padding and the root's divider.
-      .on_size_change((size, cx) => { const root = layout(); notePanelWidth(size.width + (2 * headPad(root) + (root?.divider?.width ?? 0)) * z); if (this.headW !== size.width / z) { this.headW = size.width / z; cx.notify(); } })
+    return h_flex().flex_1().min_w(0).h_full().gap(8).items_center()
       .child(div().id("surface-scroll").relative().flex_1().min_w(0).h_full().overflow_hidden()
         .on_size_change((size, cx) => { const w = size.width / zoomOf(); if (this.surfaceRoom !== w) { this.surfaceRoom = w; cx.notify(); } })
         .on_scroll_wheel((e, cx) => { stripWheel(strip, e); cx.notify(); })
@@ -284,10 +279,30 @@ export default class WorkspaceChrome extends View {
       // T3's: together, only while the tabs overflow, each greyed at its end.
       .when(over, el => el.child(h_flex().id("surface-arrows").flex_none().gap(GROUP_GAP).items_center()
         .child(button("surface-back", "chevron-left", "Scroll tabs left", () => stripPage(strip, -1, room), { size: "xs", disabled: !ends.back }))
-        .child(button("surface-next", "chevron-right", "Scroll tabs right", () => stripPage(strip, 1, room), { size: "xs", disabled: !ends.next }))))
+        .child(button("surface-next", "chevron-right", "Scroll tabs right", () => stripPage(strip, 1, room), { size: "xs", disabled: !ends.next }))));
+  }
+
+  stockStrip(t, s) {
+    const entry = (id, text, act) => stop(this, t, id, drawButton(t, id, { text, act, on: id === `stock-${s.page}` })
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation()), radiusOf("xs"), { enter: act });
+    return h_flex().flex_1().min_w(0).items_center().gap(4)
+      .children(s.pages.filter(id => PAGES[id]).map(id => entry(`stock-${id}`, PAGES[id][0], () => run("layout.select", { stack: "panel-body", child: id }))))
+      .child(entry("stock-lazygit", "Lazygit", () => run("mod.open", { name: "tama-lazygit" })));
+  }
+
+  panelHead(t, stock = false) {
+    const s = panelState(), z = zoomOf(), w = window();
+    const own = el => el.on_mouse_down("left", (_e, cx) => cx.stop_propagation());
+    const button = (id, icon, label, action, { key = undefined, size = /** @type {"xs" | "sm"} */ ("sm"), disabled = false } = {}) => tip(this, t, id, label, stop(this, t, id, own(drawButton(t, id, {
+      size, disabled, on: id === "panel-close", icon: `mods/t3-chrome/icons/${icon}.svg`, label, hot: this.hot === id })
+      .when(!disabled, el => el.on_hover(glow(this, id)).on_click((_e, cx) => { this.hot = null; action(); cx.notify(); }))), radiusOf(size)), { action: key, below: true });
+    return focusRoot(this, h_flex().id("panel-head").size_full().bg(t.chrome).gap(8).items_center()
+      .on_size_change((size, cx) => { const root = layout(); notePanelWidth(size.width + (2 * headPad(root) + (root?.divider?.width ?? 0)) * z); if (this.headW !== size.width / z) { this.headW = size.width / z; cx.notify(); } })
+      .child(stock ? this.stockStrip(t, s) : this.panelStrip(t, s, button))
       .child(h_flex().id("panel-controls").flex_none().gap(GROUP_GAP).items_center()
-        .child(button("panel-wide", s.wide ? "minimize-2" : "maximize-2", s.wide ? "Restore panel" : "Expand panel", toggleWide))
-        .child(button("panel-close", "panel-right", "Hide panel", hidePanel, { key: "t3-tabs.panel" })))
+        .child(button("panel-close", "panel-right", "Hide panel", hidePanel, { key: "t3-tabs.panel" }))
+        .when(s.agentsHidden, el => el.child(
+          button("show-agents", "panel-right", "Show Agents", () => run("layout.show", { id: "agents" })))))
       // Named as the tab bar's, which has them while the panel is closed (t3-tabs).
       .when(Boolean(w?.buttons), el => el.child(h_flex().flex_none().items_center().children([["minimize", "Minimize", "−", "win-min"], ["maximize", w.maximized ? "Restore" : "Maximize", w.maximized ? "❐" : "□", w.maximized ? "win-restore" : "win-max"], ["close", "Close window", "×", "win-close"]].map(([cmd, label, text, icon]) => own(drawButton(t, `panel-window-${cmd}`, { size: "sm", label, ...(w.platform === "windows" ? { icon: `mods/t3-chrome/icons/${icon}.svg` } : { text }) }).w(28).px(0).on_click(() => run(`window.${cmd}`))))))));
   }
@@ -305,6 +320,7 @@ export default class WorkspaceChrome extends View {
       { label: "Close all", act: () => closeSurface(p.target, "all") },
     ] : [
       { label: "Files", key: "f", icon: "mods/t3-chrome/icons/folder-tree.svg", act: () => showPage("files") },
+      ...(s.pages.includes("changes") ? [{ label: "Changes", key: "c", icon: "mods/t3-chrome/icons/file-diff.svg", act: () => showPage("changes") }] : []),
       ...(s.pages.includes("review") ? [{ label: "Review", key: "r", icon: image("mods/t3-chrome/icons/pulls-review.svg").size(16), disabled: Boolean(this.reviewReason), reason: this.reviewReason, act: () => showPage("review") }] : []),
     ];
     const choose = (i, cx) => {

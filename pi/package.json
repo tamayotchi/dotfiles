@@ -9,7 +9,7 @@
     "extensions": [
       "./extensions/english-sidecar/index.ts",
       "./extensions/draft-stash/index.ts",
-      "./extensions/subagent/index.ts"
+      "./extensions/herdr-worktree-jump/index.ts"
     ],
     "skills": ["./skills"],
     "prompts": ["./prompts"],

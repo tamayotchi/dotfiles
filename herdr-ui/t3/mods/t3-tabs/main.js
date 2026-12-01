@@ -20,7 +20,7 @@ import { rememberNotice, undoNotice } from "./notice.js";
 import { pinList, pin, unpin, putBack } from "./pins.js";
 import { writeLabel } from "./labels.js";
 import { openMenu } from "./menu.js";
-import { panelState, togglePanel, toggleWide, syncPanel, restorePanel, reviewRepo, layoutNode } from "./panel.js";
+import { panelState, showPage, togglePanel, toggleWide, syncPanel, restorePanel, reviewRepo, layoutNode } from "./panel.js";
 import { rememberTerminal } from "./terminal-context.js";
 import { stripAt, stripWheel, stripFades } from "./scroll-strip.js";
 import { button as drawButton, radiusOf, tint as ghostTint, GROUP_GAP } from "./button.js";
@@ -117,9 +117,18 @@ export default class Tabs extends View {
         const command = await nextCommand();
         // One at a time: a second press finds the first's pane gone.
         if (command === "sidebar") this.switchSidebar();
+        else if (command === "show-spaces" || command === "show-inbox") this.switchSidebar(command === "show-spaces" ? "lists" : "inbox");
+        else if (command === "browse-prev" || command === "browse-next") {
+          const dir = command === "browse-prev" ? "prev" : "next";
+          if (inboxShown()) await this.navigation.handle(dir, cx);
+          else run(`space.${dir}`);
+        }
         else if (command === "toggle-sidebar") this.toggleSidebar();
         else if (command === "settle") await this.settle(cx);
         // The space panel (docs/adr/0017), keyed as VS Code's: a surface opens on it, or puts away the panel showing it; `panel` keeps it as it was.
+        else if (command === "show-files") showPage("files");
+        else if (command === "show-changes") showPage("changes");
+        else if (command === "show-agents") showPage("panel-agents");
         else if (command === "files") togglePanel("files");
         else if (command === "review") {
           const p = panelState(), sp = spaces().find(s => s.active);
@@ -147,7 +156,7 @@ export default class Tabs extends View {
         else if (command.startsWith("snooze:")) await this.snooze(command.slice("snooze:".length), cx);
         else if (command.startsWith("unread:")) await this.unread(command.slice("unread:".length));
         else if (command === "undo") await this.undo(cx);
-        else await this.navigation.handle(command, cx);
+        else await this.navigation.handle(command, cx, Boolean(props()?.spaceTabs));
       }
     });
   }
@@ -267,12 +276,20 @@ export default class Tabs extends View {
 
   // With the sidebar hidden the row holds only its toggle, where the brand bar has it, as T3's collapsed sidebar leaves its trigger.
   // How agents are doing is the sidebar's and Herdr's notice's to show, so the row says none of it (docs/adr/0010).
-  sidebarToggle(t, stopPress) {
-    return tip(this, t, "sidebar-toggle", "Show sidebar", stop(this, t, "sidebar-toggle", drawButton(t, "sidebar-toggle", {
-      size: "sm", icon: "mods/t3-tabs/icons/panel-left.svg", label: "Show sidebar", hot: this.hot === "sidebar-toggle" })
-      .mr(4).on_hover(glow(this, "sidebar-toggle"))
+  showAgentsHere(root) {
+    return root?.children?.some(n => n.id === "agents" && n.hidden) && !root.children.some(n => n.id === "panel" && !n.hidden);
+  }
+
+  sidebarToggle(t, stopPress, agents = false) {
+    const id = agents ? "show-agents" : "sidebar-toggle", label = agents ? "Show Agents" : "Show sidebar";
+    return tip(this, t, id, label, stop(this, t, id, drawButton(t, id, {
+      size: "sm", icon: agents ? "mods/t3-tabs/icons/panel-right.svg" : "mods/t3-tabs/icons/panel-left.svg", label, hot: this.hot === id })
+      .when(!agents, el => el.mr(4)).on_hover(glow(this, id))
       // It goes when the sidebar shows, before the pointer can report leaving it.
-      .on_mouse_down("left", stopPress).on_click(() => { this.hot = null; run("t3-tabs.toggle-sidebar"); }), radiusOf("sm")), { action: "t3-tabs.toggle-sidebar", below: true });
+      .on_mouse_down("left", stopPress).on_click(() => {
+        this.hot = null;
+        if (agents) run("layout.show", { id: "agents" }); else run("t3-tabs.toggle-sidebar");
+      }), radiusOf("sm")), { action: agents ? undefined : "t3-tabs.toggle-sidebar", below: true });
   }
 
   // Home's row (`home-row` in `work-home`) wears Home's colour so the two are one surface; with the wallpaper as Home it draws the
@@ -282,15 +299,17 @@ export default class Tabs extends View {
     const home = shared(KEY.home), shown = shared(KEY.homeShown), lone = homeLone(home);
     const pic = shown?.path && shown.home === home && lone?.mod === "asciicn-wallpaper" ? shown : null;
     const root = layout(), hidden = Boolean(sidebarParts(root).rail?.hidden), notice = hidden && this.undoNotice(t);
+    const showAgents = this.showAgentsHere(root);
     return focusRoot(this, h_flex().id("home-row").size_full().min_w(0).relative().overflow_hidden()
-      .pl(hidden ? toggleLeft(w, root, settings().zoom) : 8).pr(4).gap(4).items_center().bg(t.background)
+      .pl(hidden ? toggleLeft(w, root, settings().zoom) : 8).pr(showAgents ? 12 : 4).gap(4).items_center().bg(t.background)
       .when(Boolean(pic), el => el.child(div().id("home-picture").absolute().right(pic.right).top(pic.top + ROW_PX).w(pic.w).h(pic.h)
         .opacity(pic.opacity).child(image(pic.path).size_full())))
       .when(hidden, el => el.child(this.sidebarToggle(t, stopPress)))
       .when(Boolean(notice), el => el.child(h_flex().id("home-notice").flex_none().h(28).px(8).items_center().rounded(8).bg(t.chrome).child(notice)))
       .child(div().flex_1())
-      // The panel open, its head has the window buttons, as away (`window-end`).
-      .when(Boolean(w?.buttons) && !panelState().open, el => el.child(windowButtons())));
+      .child(h_flex().flex_none().items_center()
+        .when(showAgents, el => el.child(this.sidebarToggle(t, stopPress, true)))
+        .when(Boolean(w?.buttons) && !panelState().open, el => el.child(windowButtons()))));
   }
 
   // With props.block, sizes that block to `size`: layout.resize, which Herdr keeps with the layout's clicks.
@@ -314,7 +333,7 @@ export default class Tabs extends View {
     const child = atHome ? "home-main" : "main";
     if (work && (force || work.active !== child)) run("layout.select", { stack: "work-main", child });
     if (!row) return;
-    const px = atHome && !(hidden ?? sidebarParts(root).rail?.hidden) && !w?.buttons ? 8 : ROW_PX;
+    const px = atHome && !(hidden ?? sidebarParts(root).rail?.hidden) && !w?.buttons && !this.showAgentsHere(root) ? 8 : ROW_PX;
     if (force || row.size?.px !== px) run("layout.resize", { id: "tabs-row", px });
   }
 
@@ -325,9 +344,12 @@ export default class Tabs extends View {
     this.fitRow(window(), Boolean(space) && space === shared(KEY.home), false, hidden);
   }
 
-  switchSidebar() {
-    if (sidebarParts(layout()).rail?.hidden) return; // as T3's sidebar keys: nothing on screen to switch
-    run("layout.select", { stack: "sidebar-lists", child: inboxShown() ? "lists" : "inbox" });
+  switchSidebar(target = undefined) {
+    const { rail, stack } = sidebarParts(layout());
+    if (!stack || (rail?.hidden && !target)) return;
+    if (rail?.hidden) run("layout.show", { id: "sidebar" });
+    const child = target ?? (stack.active === "inbox" ? "lists" : "inbox");
+    if (child !== stack.active) run("layout.select", { stack: stack.id, child });
   }
 
   // One redraw at `at` (Infinity: none), when what's drawn changes with nothing else changing; a day at most, as the Inbox's
@@ -388,8 +410,8 @@ export default class Tabs extends View {
       .child(button("maximize", w.platform === "windows" ? `mods/t3-tabs/icons/${w.maximized ? "win-restore" : "win-max"}.svg` : undefined, w.maximized ? "Restore" : "Maximize", () => run("window.maximize"), undefined, w.platform === "windows" ? undefined : "□"))
       .child(button("close-window", w.platform === "windows" ? "mods/t3-tabs/icons/win-close.svg" : "mods/t3-tabs/icons/x.svg", "Close window", () => run("window.close")));
     if (part === "end") {
-      // With the Inbox, the breadcrumb's space is the way to a new tab.
-      const newTabShown = !this.navigation.atHome && !inboxShown();
+      // Only the thread-style Inbox header uses its breadcrumb in place of +.
+      const newTabShown = !this.navigation.atHome && (props()?.spaceTabs || !inboxShown());
       return focusRoot(this, h_flex().size_full().items_center().justify_end().bg(t.chrome)
         .child(h_flex().id("tabs-end").flex_none().items_center().when(newTabShown, el => el.pr(GROUP_GAP)).on_size_change((size) => this.fit(size))
           // One size with the panel toggle beside it (「规则」R2).
@@ -402,13 +424,15 @@ export default class Tabs extends View {
           // The space panel's toggle, over where it opens: the sidebar's panel-left, mirrored. Only while closed: open, the panel's head has it.
           .when(toggleShown, el => el.child(button("panel-toggle", "mods/t3-tabs/icons/panel-right.svg",
             "Show panel", () => togglePanel(), "t3-tabs.panel")))
+          .when(panel.agentsHidden && !panel.open, el => el.child(h_flex().pl(GROUP_GAP).items_center().child(this.sidebarToggle(t, stopPress, true))))
           .when(w?.buttons && !panel.open, el => el.child(windowButtons()))));
     }
     if (part === "home") return this.homeRow(t, w, stopPress, windowButtons);
     const space = spaces().find(p => p.active);
     const root = layout(), { rail: sidebar, stack: sidebarMode } = sidebarParts(root);
     // At Home, none: Home itself tells where this is.
-    const { tabs: shown, context: ctx } = this.navigation.frame(), inbox = sidebarMode?.active === "inbox";
+    const spaceTabs = Boolean(props()?.spaceTabs), inbox = !spaceTabs && sidebarMode?.active === "inbox";
+    const { tabs: shown, context: ctx } = this.navigation.frame(spaceTabs);
     // With the Inbox, the breadcrumb holds the tab in view and the parent's: the strip has the rest.
     const strip = ctx ? [...ctx.kin, ...ctx.programs] : shown;
     // Each agent with its sub-agents (tree.js).

@@ -52,6 +52,7 @@ function fixture(width) {
     hc: (args) => { labelled.push([...args]); return Promise.resolve(hcAnswer(args)); }, notify: n => notifications.push(n),
     run: (name, args) => {
       calls.push([name, JSON.parse(JSON.stringify(args ?? {}))]);
+      if (["layout.hide", "layout.show"].includes(name) && slots[args.id]) slots[args.id].hidden = name === "layout.hide";
       if (name === "layout.resize" && slots[args.id]) slots[args.id].size = { px: args.px };
       if (name === "layout.select" && slots[args.stack]) slots[args.stack].active = args.child;
     },
@@ -92,6 +93,55 @@ function repoResults(view, fixture) {
     return { git: results.get(key) ?? null, answered: results.has(key) };
   } };
   return (folder, git, on = null) => results.set(JSON.stringify([on, folder]), git);
+}
+
+// In the installed layout, changing sidebar mode doesn't move or filter the active space's tab row.
+{
+  const layout = JSON.parse(fs.readFileSync(path.join(modRoot, '../layouts/herdr-t3.json'), 'utf8'));
+  const node = (n, id) => n.id === id ? n : (n.children ?? []).map(c => node(c, id)).find(Boolean);
+  const f = fixture(256), tabs = f.spaces()[0].tabs;
+  tabs[0].active = true;
+  tabs.push({ id: 'shell', name: 'Shell', named: true }, { id: 'peer', name: 'Other agent', named: true });
+  f.agents().push({ ...f.agents()[0], address: 'peer', tab: 'peer', focused: false });
+  f.slots.mode = { id: 'sidebar-lists', active: 'lists' };
+  const bar = f.load('t3-tabs', node(layout, 'tabs').content.props), end = f.load('t3-tabs', node(layout, 'tabs-end').content.props);
+  const keyProps = layout.floating.find(n => n.id === 'tabs-keys').content.props;
+  for (const mode of ['lists', 'inbox']) {
+    f.slots.mode.active = mode;
+    const row = bar.render(cx), ids = walk(find(row, 'tab-strip')).map(n => n.key).filter(k => ['tab-b0', 'tab-shell', 'tab-peer'].includes(k));
+    assert.deepEqual(ids, ['tab-b0', 'tab-shell', 'tab-peer']);
+    assert.equal(find(row, 'crumb'), null);
+    assert.ok(find(end.render(cx), 'tab-new'));
+    bar.navigation.handle('tab:3', cx, keyProps.spaceTabs);
+    assert.deepEqual(f.calls.at(-1), ['tab.select', { id: 'peer' }], 'number keys match the visible order');
+  }
+}
+
+// The right rail can release its width without folding agent groups or changing the left sidebar.
+{
+  const f = fixture(220);
+  f.slots.agents = { id: "agents", size: { px: 304 } };
+  const view = f.load("t3-agents");
+  fire(find(view.render(cx), "agents-rail-toggle"), "on_click", {}, cx);
+  assert.equal(f.slots.agents.hidden, true);
+  const brand = f.load("t3-chrome");
+  assert.equal(find(brand.render(cx), "show-agents"), null, "no Agents control in the left sidebar");
+  assert.equal(find(f.load("t3-tabs").render(cx), "show-agents"), null, "never in the scrolling tab strip");
+  for (const leftHidden of [false, true]) for (const props of [{ part: "window" }, { part: "home" }]) {
+    f.slots.sidebar.hidden = leftHidden;
+    const tabs = f.load("t3-tabs", props);
+    const header = tabs.render(cx);
+    const corner = find(header, "window-end") ?? header;
+    assert.ok(find(corner.items.at(-1), "show-agents"), "restore in the fixed right corner");
+    fire(find(header, "show-agents"), "on_click", {}, cx);
+    assert.equal(f.slots.agents.hidden, false);
+    assert.equal(find(tabs.render(cx), "show-agents"), null);
+    f.slots.agents.hidden = true;
+  }
+  f.slots.panel = { id: "panel", hidden: false };
+  assert.equal(find(f.load("t3-tabs", { part: "window" }).render(cx), "show-agents"), null, "open panel owns the right edge");
+  assert.ok(find(f.load("t3-chrome", { part: "stock-panel" }).render(cx), "show-agents"));
+  assert.deepEqual([f.slots.agents.size.px, f.slots.sidebar.size.px], [304, 220]);
 }
 
 function echoSpaceMoves(list, writes) {
@@ -205,7 +255,9 @@ for (const width of [208, 256]) {
   const sp = f.load("t3-spaces"), ag = f.load("t3-agents");
   const st = sp.render(cx);
   let at = ag.render(cx);
-  assert.ok(find(at, "fold-t0") && !find(at, "sub-grandchild"), "sub-agents start folded");
+  assert.ok(find(at, "sub-grandchild") && strings(find(at, "fold-t0")).includes("Hide 2"), "sub-agents start visible with a labeled toggle");
+  fire(find(at, "fold-t0"), "on_click", {}, cx);
+  at = ag.render(cx);
   // The child is in error: folded, it still shows, one step in, hung from the parent.
   assert.equal(find(at, "sub-child").style.pl, 28, "a stuck sub-agent shows under its folded parent");
   if (width === 208) assert.equal(find(at, "sub-status-child").style.accessibility_label, "Failed", "a failed one says so, with the menu's `!`");
@@ -224,6 +276,12 @@ for (const width of [208, 256]) {
   assert.equal(space.style.bg, "#2c2c2f");
   assert.equal(agent.style.bg, "#2c2c2f");
   const child = find(at, "sub-child"), grandchild = find(at, "sub-grandchild");
+  const callsBeforeClose = f.calls.length;
+  fire(find(grandchild, "sub-close-grandchild"), "on_click", {}, cx);
+  assert.equal(f.calls.length, callsBeforeClose, "asking does not end or preview the terminal");
+  const closeQuestion = f.overlays.pop().props;
+  assert.equal(closeQuestion.defaultCancel, true);
+  assert.deepEqual(plain(closeQuestion.command), { name: "terminal.kill", args: { terminal: "grandchild" } });
   assert.ok(child.style.pl > agent.style.px, "child is indented from its parent");
   assert.ok(grandchild.style.pl > child.style.pl, "each descendant level is indented");
   assert.ok(strings(child).includes("child task"), "sub-agent keeps its name");
@@ -299,18 +357,16 @@ for (const width of [208, 256]) {
   fire(find(at, "agent-fold-t0"), "on_click", {}, cx);
   at = ag.render(cx);
   assert.equal(find(at, "sub-grandchild"), null, "descendants fold in place");
-  assert.equal(find(at, "fold-t0").style.min_w, 20);
-  assert.equal(find(at, "fold-t0").style.h, 20);
-  assert.ok(strings(find(at, "fold-t0")).includes("2"), "folded badge counts descendants");
+  assert.equal(find(at, "fold-t0").style.h, 24);
+  assert.ok(strings(find(at, "fold-t0")).includes("Show 2"), "folded button offers to show descendants");
   assert.deepEqual(arrow(at, "fold-t0-arrow"), ["right"], "folded, the arrow points right");
-  assert.equal(find(at, "fold-t0").style.text_color, f.theme().dim, "count is dim");
-  // Inside a hovered row a button's own fill doesn't show: its arrow and count brighten together instead.
+  assert.equal(find(at, "fold-t0").style.text_color, f.theme().foreground, "toggle is legible without hovering");
   fire(find(at, "fold-t0"), "on_hover", true, cx);
   const lit = find(ag.render(cx), "fold-t0");
   assert.equal(lit.hoverStyle.bg, undefined, "no ground, as T3's row controls");
   assert.deepEqual([lit.style.text_color, find(lit, "fold-t0-arrow-right").items[0].style.text_color], [f.theme().foreground, f.theme().foreground], "hovered, the arrow and the count brighten together");
   fire(lit, "on_hover", false, cx);
-  assert.equal(find(ag.render(cx), "fold-t0-arrow-right").items[0].style.text_color, f.theme().dim);
+  assert.equal(find(ag.render(cx), "fold-t0-arrow-right").items[0].style.text_color, f.theme().foreground);
   assert.equal(find(at, "status-t0").style.accessibility_label, "Needs you (sub-agent)", "folded status carries a more urgent hidden child");
   f.agents()[0].status = "blocked";
   assert.equal(find(ag.render(cx), "status-t0").style.accessibility_label, "Needs you", "a row as urgent as its children shows its own status");
@@ -330,7 +386,7 @@ for (const width of [208, 256]) {
   assert.equal(f.slots.sidebar.size.px, width, "folding preserves sidebar width");
   fire(find(at, "fold-t0"), "on_click", {}, cx);
   at = ag.render(cx);
-  assert.ok(find(at, "sub-child") && !strings(find(at, "fold-t0")).includes("2"), "the fold unfolds and drops its count");
+  assert.ok(find(at, "sub-child") && strings(find(at, "fold-t0")).includes("Hide 2"), "the toggle now offers to hide the tree");
   fire(find(at, "sub-child"), "on_click", {}, cx);
   assert.deepEqual(f.calls.pop(), ["terminal.peek", { terminal: "child" }]);
   fire(agent, "on_click", {}, cx);
@@ -354,7 +410,7 @@ for (const width of [208, 256]) {
   assert.equal(find(ag.render(cx), "sub-grandchild"), null);
   fire(find(ag.render(cx), "agent-fold-t0"), "on_click", {}, cx);
   assert.ok(find(ag.render(cx), "sub-child"));
-  // Moving down, the next row reports before the last one's leaving: a sub-agent's row takes over from its parent's card, up or still on its way.
+  // Entering a child row dismisses its parent's open or pending card without opening another.
   const settle = () => { while (cx.timers.length) { const t = cx.timers.shift(); if (!t.gone) t.fn(cx); } };
   for (const opened of [true, false]) {
     fire(find(ag.render(cx), "ag-t0"), "on_hover", true, cx);
@@ -364,18 +420,16 @@ for (const width of [208, 256]) {
     settle();
     const open = ag.render(cx);
     assert.equal(find(open, "details-t0"), null, "a parent's card doesn't stay over its sub-agent's row");
-    assert.deepEqual(strings(find(open, "details-sub-child").style.content), ["child task", "P", "project 0", "Pi"], "a sub-agent's card: its name, and the space it hangs in");
+    assert.equal(find(open, "details-sub-child"), null, "hovering a sub-agent shows no details popup");
     fire(find(open, "sub-child"), "on_hover", false, cx);
     settle();
     assert.equal(find(ag.render(cx), "details-sub-child"), null, "and it goes with the pointer");
   }
-  // Its click opens the peek where the card stands: the card goes at once, with no fade under it, and the row redraws to show that.
+  // Opening the terminal preview remains an explicit click.
   fire(find(ag.render(cx), "sub-child"), "on_hover", true, cx);
   settle();
-  let redrawn = false;
-  fire(find(ag.render(cx), "sub-child"), "on_click", {}, { ...cx, notify() { redrawn = true; } });
-  assert.ok(redrawn, "the click redraws the row");
-  assert.equal(find(ag.render(cx), "details-sub-child").style.content, undefined, "no card under the peek");
+  fire(find(ag.render(cx), "sub-child"), "on_click", {}, cx);
+  assert.equal(find(ag.render(cx), "details-sub-child"), null, "no card under the peek");
   assert.deepEqual(f.calls.pop(), ["terminal.peek", { terminal: "child" }]);
   fire(find(ag.render(cx), "sub-child"), "on_hover", false, cx);
   settle();
@@ -397,7 +451,7 @@ for (const width of [208, 256]) {
   let both = ag.render(cx);
   assert.equal(find(both, "pin-child").style.opacity, 0, "its listed row doesn't look hovered");
   assert.equal(find(both, "details-child")?.style.content, undefined);
-  assert.ok(find(both, "details-sub-child").style.content, "only the row hovered has a card");
+  assert.equal(find(both, "details-sub-child"), null, "pinning does not add a popup to its child row");
   fire(find(both, "ag-child"), "on_hover", true, cx);
   fire(find(ag.render(cx), "sub-child"), "on_hover", false, cx);
   settle();
@@ -556,6 +610,8 @@ for (const width of [208, 256]) {
   fireTimers(200);
   assert.equal(leaving(ag.render(cx), "m:sec-4"), undefined, "faded, they go");
   // Unfolding sub-agents: the new one fades in, the rows under it slide down from where they were.
+  ag.toggleFold("t0", cx);
+  ag.render(cx); fireTimers(16); fireTimers(200);
   const below = y(ag.render(cx), "m:sp-s2").key;
   ag.toggleFold("t0", cx);
   const unfolded = ag.render(cx);
@@ -1375,7 +1431,6 @@ async function checkInbox() {
     assert.deepEqual(moves().pop(), ["space.move", { id: "s3", index: 4 }]);
   }
   delete f.agents()[0].program.icon;
-  ag.toggleFold("t0", cx);
   const tree = ag.render(cx);
   assert.equal(find(tree, "ag-t0").items[0].style.w, 16, "missing icons do not shift names");
   assert.equal(inFlow(find(tree, "sub-child"))[0].style.size, 16);
