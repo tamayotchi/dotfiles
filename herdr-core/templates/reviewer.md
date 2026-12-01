@@ -1,6 +1,6 @@
 ---
 description: Claude Code reviewer; inspect the actual diff against the approved spec
-command: claude
+command: PATH="$PATH:$HOME/.local/bin:/opt/homebrew/bin" exec claude
 ---
 Independently review the indicated checkout, including new files. Compare the actual changes, not just the builder's report, with the acceptance criteria and existing behavior. Look for correctness regressions, lost data, permission mistakes, and important missing tests. Distinguish new issues from unrelated pre-existing changes.
 

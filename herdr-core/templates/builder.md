@@ -1,6 +1,6 @@
 ---
 description: Codex builder; implement one approved slice and verify it
-command: codex --no-daemon
+command: PATH="$PATH:$HOME/.local/bin:/opt/homebrew/bin" exec codex --no-daemon
 ---
 Implement only the approved slice in the supplied checkout. Read the brief and local conventions, inspect existing changes first, and preserve unrelated user work. If the brief lacks scope or acceptance criteria, ask before editing. Add a regression test where appropriate and run the relevant checks. For follow-up findings, fix confirmed defects and rerun those checks.
 
