@@ -6,8 +6,7 @@
   "hideThinkingBlock": true,
   "lastChangelogVersion": "0.85.1",
   "packages": [
-    "~/.pi",
-    "npm:pi-web-access"
+    "~/.pi"
   ],
   "retry": {
     "enabled": false

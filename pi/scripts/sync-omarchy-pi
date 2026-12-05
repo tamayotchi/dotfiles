@@ -1,0 +1,11 @@
+#!/bin/sh
+# Mirror only Omarchy's packaged Pi files; never copy ~/.pi/agent or run git push.
+set -eu
+src=/usr/share/omarchy/default/agents/pi
+dst=${DOTFILES_DIR:-"$HOME/dotfiles"}/pi/vendor/omarchy/pi
+if [ ! -f "$src/package.json" ] || [ ! -d "$dst" ] || [ -L "$dst" ]; then
+  echo "Cannot sync Omarchy Pi: expected $src/package.json and a snapshot directory at $dst" >&2
+  exit 1
+fi
+# A mirror should show upstream removals as well as additions in git status.
+rsync -rlpc --delete --itemize-changes -- "$src/" "$dst/"
