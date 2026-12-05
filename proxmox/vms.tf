@@ -9,10 +9,10 @@ terraform {
   }
 }
 
-# The API token is read from PROXMOX_VE_API_TOKEN so no secret is committed.
+# tf-local loads the API token and trusts the cluster CA for this process only.
 provider "proxmox" {
   endpoint = "https://192.168.1.86:8006"
-  insecure = true
+  insecure = false
 }
 
 locals {
@@ -34,7 +34,7 @@ locals {
       name          = "server"
       cpu_cores     = 2
       cpu_type      = "host"
-      memory_mb     = 6144
+      memory_mb     = 3072
       disk_gb       = 42
       mac_address   = "02:86:4E:DB:BF:B0"
       agent_enabled = true

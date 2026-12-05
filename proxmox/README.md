@@ -1,76 +1,59 @@
-# Proxmox Terraform configuration
+# Proxmox
 
-This project adopts and manages the existing Proxmox guests:
+Terraform manages these guests on `https://192.168.1.86:8006`:
 
-- QEMU VM 100: Home Assistant
-- LXC 101: Tailscale
-- LXC 103: AdGuard Home
-- QEMU VM 105: server
+| File | Guests |
+| --- | --- |
+| `vms.tf` | 100: Home Assistant, 105: server |
+| `containers.tf` | 101: Tailscale, 103: AdGuard |
+| `agent-lab.tf` | 106: Debian agent lab |
 
-CPU, RAM, disk, network hardware, and core guest settings are managed with the
-[`bpg/proxmox`](https://registry.terraform.io/providers/bpg/proxmox/latest)
-provider. VM 104 was retired on 2026-09-01 after a final backup was created at
-`local:backup/vzdump-qemu-104-2026_09_01-14_25_43.vma.zst`.
-
-Desired VM resources are in [`vms.tf`](./vms.tf), and LXC resources are in
-[`containers.tf`](./containers.tf).
-
-## Authentication
-
-The endpoint and TLS behavior are configured in `versions.tf`. Only the secret
-API token is read from the environment:
-
-```bash
-export PROXMOX_VE_API_TOKEN='USER@REALM!TOKEN-ID=TOKEN-SECRET'
-```
-
-Use single quotes around the token. Do not put a backslash before `!` inside a
-single-quoted value. The provider currently has `insecure = true` because the
-Proxmox endpoint uses a certificate that this machine does not trust.
-
-The token needs access to the managed VMs and containers plus
-`Datastore.Audit` and `Datastore.AllocateSpace` on their storage.
-
-## Usage
-
-Always review the plan before applying:
+Edit the CPU, RAM, and disk settings in these files, then review and apply:
 
 ```bash
 cd ~/dotfiles/proxmox
-terraform init
-terraform plan -out=proxmox.tfplan
-terraform apply proxmox.tfplan
+terraform init -lockfile=readonly
+terraform validate
+./tf-local plan -out=review.tfplan && terraform show review.tfplan
+# After reviewing the saved plan:
+./tf-local apply review.tfplan
 ```
 
-The import blocks adopt existing guests and become no-ops after import. Every
-guest has `prevent_destroy = true`, so Terraform cannot accidentally delete
-it. VM updates that require a power cycle may reboot the VM because
-`reboot_after_update = true`.
+## Credentials and state
 
-## Changing resources
+`tf-local` loads the machine/user-bound encrypted token and verifies TLS using
+these files outside Git:
 
-Edit the corresponding entry in `local.vms` or `local.containers`, then plan
-and apply. For example:
-
-```hcl
-"105" = {
-  name          = "server"
-  cpu_cores     = 4
-  cpu_type      = "host"
-  memory_mb     = 8192
-  disk_gb       = 42
-  mac_address   = "02:86:4E:DB:BF:B0"
-  agent_enabled = true
-  machine       = null
-  usb_devices   = []
-}
+```text
+${XDG_DATA_HOME:-$HOME/.local/share}/proxmox-terraform/
+├── proxmox-api-token.cred
+└── pve-root-ca.pem
 ```
 
-Disk sizes can only grow. Growing a VM's virtual disk may also require growing
-the partition and filesystem inside the guest.
+On another workstation, provide `PROXMOX_VE_API_TOKEN` securely and trust the
+cluster CA via `SSL_CERT_FILE`. Do not copy the machine-bound credential.
+Revoke exposed tokens in Proxmox.
 
-## Static IP addresses
+Keep Terraform state securely backed up. State, saved plans, credentials, and
+`.terraform/` must not be committed; commit `.terraform.lock.hcl`.
 
-The QEMU VMs do not have cloud-init disks, so Terraform cannot safely set their
-guest addresses through Proxmox. Use DHCP reservations on the router for their
-fixed MAC addresses, or configure networking inside each guest.
+## Operational notes
+
+- `imports.tf` adopts existing guests; it does not recreate them.
+- `prevent_destroy` protects guests while their resource blocks remain in configuration.
+- Updates to VMs 100/105 may reboot them. VM 106 disables automatic update reboots
+  and does not auto-start at host boot with its current ballooning profile.
+  Terraform's `started = true` can start it on apply.
+- Disks only grow; VM partitions/filesystems may need a separate expansion.
+- Use router DHCP reservations for stable guest addresses.
+- VM 106 uses `~/.ssh/id_home_server.pub` for the `debian` user. Its ballooning
+  ceiling is not guaranteed RAM; check host capacity before starting it.
+- `guest/agent-lab-swap` and its systemd unit are manually installed inside
+  VM 106, not by Terraform. They require `cryptsetup` and the dedicated empty
+  2 GiB `scsi1` disk with serial `BUZZSWAP106`. Install the helper as
+  `/usr/local/libexec/agent-lab-swap` (root-owned, mode 0755) and the unit under
+  `/etc/systemd/system/` (mode 0644). Run the helper's `check` before first
+  activation, then `systemctl daemon-reload` and
+  `systemctl enable --now agent-lab-swap`. Never use a disk containing data.
+  Swap is excluded from backups; recreate its empty disk before restoring
+  service. Guest desktop software and credentials are managed separately.

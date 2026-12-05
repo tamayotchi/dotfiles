@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Workstation-only credential loader. No plaintext credentials in argv or dotfiles.
+set +x
+set -euo pipefail
+umask 077
+ulimit -c 0
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
+
+case "${1:-}" in
+  plan) ;;
+  apply) [[ $# == 2 && $2 != -* && -f $2 ]] || { echo 'Usage: ./tf-local apply <reviewed saved plan>' >&2; exit 2; } ;;
+  *) echo 'Usage: ./tf-local plan [terraform plan options] | ./tf-local apply <reviewed saved plan>' >&2; exit 2 ;;
+esac
+
+# Disable inherited debug logging/implicit CLI flags before loading the token.
+for v in "${!TF_LOG@}" "${!TF_CLI_ARGS@}"; do [[ -z $v ]] || unset "$v"; done
+base=${XDG_DATA_HOME:-$HOME/.local/share}/proxmox-terraform
+cred=$base/proxmox-api-token.cred
+export SSL_CERT_FILE="$base/pve-root-ca.pem"
+[[ -s $cred && -s $SSL_CERT_FILE ]] || { echo 'Missing encrypted credential or public PVE CA. See README.md.' >&2; exit 1; }
+export PROXMOX_VE_INSECURE=false
+export NO_PROXY="${NO_PROXY:-${no_proxy:-}},192.168.1.86"
+export no_proxy=$NO_PROXY
+
+# A saved plan carries its own provider configuration. Reject plans from before
+# certificate verification was enabled, or from another endpoint.
+if [[ $1 == apply ]]; then
+  if ! terraform show -json "$2" | python3 -c '
+import json, sys
+p = json.load(sys.stdin)["configuration"]["provider_config"]["proxmox"]
+x = p.get("expressions", {})
+sys.exit(not (p["full_name"] == "registry.terraform.io/bpg/proxmox" and
+              x.get("endpoint", {}).get("constant_value") == "https://192.168.1.86:8006" and
+              x.get("insecure", {}).get("constant_value") is False))'; then
+    echo 'Not a readable, TLS-verified plan for this Proxmox host. Generate and review a fresh plan.' >&2; exit 1
+  fi
+fi
+
+PROXMOX_VE_API_TOKEN=$(systemd-creds --user --name=proxmox-api-token decrypt "$cred" -)
+[[ -n $PROXMOX_VE_API_TOKEN ]] || { echo 'Decrypted token is empty.' >&2; exit 1; }
+export PROXMOX_VE_API_TOKEN
+exec terraform "$@"

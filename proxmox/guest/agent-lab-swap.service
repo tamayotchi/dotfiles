@@ -1,0 +1,17 @@
+[Unit]
+Description=Private swap on the dedicated VM 106 SCSI disk (new random key per boot)
+Requires=dev-disk-by\x2did-scsi\x2d0QEMU_QEMU_HARDDISK_drive\x2dscsi1.device
+After=local-fs.target systemd-modules-load.service dev-disk-by\x2did-scsi\x2d0QEMU_QEMU_HARDDISK_drive\x2dscsi1.device
+Before=lightdm.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+UMask=0077
+LimitCORE=0
+ExecStart=/usr/local/libexec/agent-lab-swap start
+ExecStop=/usr/sbin/swapoff /dev/mapper/agent_lab_swap
+ExecStop=/usr/sbin/cryptsetup close agent_lab_swap
+
+[Install]
+WantedBy=multi-user.target

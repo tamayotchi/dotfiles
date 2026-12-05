@@ -1,0 +1,43 @@
+#!/bin/bash
+# Used only on VM 106: check is read-only; start formats the encrypted mapping, never the raw disk.
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C
+umask 077
+fail() { printf 'agent-lab-swap: %s\n' "$*" >&2; exit 1; }
+[[ $# == 1 && ( $1 == check || $1 == start ) ]] || fail 'expected check or start'
+[[ $EUID == 0 && $(hostname -s) == agent-lab ]] || fail 'unexpected guest or user'
+
+serial=BUZZSWAP106
+# QEMU's by-id symlink identifies the SCSI slot; lsblk SERIAL separately identifies the disk.
+disk=/dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_drive-scsi1
+name=agent_lab_swap
+map=/dev/mapper/$name
+[[ -L $disk && -b $disk ]] || fail 'dedicated disk missing'
+[[ $(lsblk -dnro TYPE,SIZE,RO,RM -b "$disk") == 'disk 2147483648 0 0' ]] || fail 'not the expected writable 2 GiB whole disk'
+[[ $(lsblk -dnro SERIAL "$disk") == "$serial" ]] || fail 'serial mismatch'
+[[ $(lsblk -dnro SERIAL | grep -Fxc "$serial") == 1 ]] || fail 'serial is not unique'
+# Fail closed on partitions, holders, mounted devices, filesystem/partition signatures or the root disk.
+[[ $(lsblk -nro TYPE "$disk") == disk ]] || fail 'disk has partitions or holders'
+root_mm=$(findmnt -nro MAJ:MIN /)
+root_chain=$(lsblk -snro MAJ:MIN "/dev/block/$root_mm")
+disk_mm=$(lsblk -dnro MAJ:MIN "$disk")
+[[ -n $root_chain && -n $disk_mm ]] || fail 'cannot identify the root device'
+if grep -Fxq "$disk_mm" <<<"$root_chain"; then fail 'refusing the root device'; fi
+mounts=$(lsblk -dnro MOUNTPOINTS "$disk")
+[[ -z $mounts ]] || fail 'disk is mounted or in use as swap'
+signatures=$(wipefs --no-act --noheadings --output TYPE "$disk")
+[[ -z $signatures ]] || fail 'raw disk already has a recognizable signature'
+[[ ! -e $map && ! -L $map ]] || fail 'mapping name already in use'
+[[ $1 == start ]] || exit 0
+
+cryptsetup open --batch-mode --type plain --cipher aes-xts-plain64 --key-size 512 --key-file /dev/urandom --keyfile-size 64 "$disk" "$name"
+# A failed start must not leave a stale mapping that would block a subsequent retry.
+trap 'cryptsetup close "$name" || :' EXIT
+raw=$(lsblk -dnro KNAME "$disk")
+dm=$(lsblk -dnro KNAME "$map")
+shopt -s nullglob
+slaves=(/sys/class/block/"$dm"/slaves/*)
+[[ ${#slaves[@]} == 1 && ${slaves[0]##*/} == "$raw" ]] || fail 'mapper does not exclusively use the dedicated disk'
+mkswap "$map"
+swapon --priority 100 "$map"
+trap - EXIT
