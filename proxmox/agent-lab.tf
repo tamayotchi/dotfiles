@@ -7,7 +7,7 @@ variable "agent_lab_size" {
     disk_gb        = number
     balloon_min_mb = optional(number, 0)
   })
-  default = { cores = 4, memory_mb = 3072, balloon_min_mb = 1280, disk_gb = 80 }
+  default = { cores = 4, memory_mb = 5120, balloon_min_mb = 4352, disk_gb = 80 }
 
   validation {
     condition = (
@@ -21,9 +21,9 @@ variable "agent_lab_size" {
   validation {
     condition = var.agent_lab_size.balloon_min_mb == 0 || (
       var.agent_lab_size.balloon_min_mb >= 384 && var.agent_lab_size.balloon_min_mb % 128 == 0 &&
-      var.agent_lab_size.balloon_min_mb < var.agent_lab_size.memory_mb && var.agent_lab_size.memory_mb <= 4096
+      var.agent_lab_size.balloon_min_mb < var.agent_lab_size.memory_mb && var.agent_lab_size.memory_mb <= 5120
     )
-    error_message = "Fixed RAM: use balloon_min_mb = 0. For the test VM, use a floor of at least 384 MiB in 128 MiB increments, below a ceiling of at most 4096 MiB."
+    error_message = "Fixed RAM: use balloon_min_mb = 0. For the agent VM, use a floor of at least 384 MiB in 128 MiB increments, below a ceiling of at most 5120 MiB."
   }
 }
 
@@ -45,9 +45,13 @@ locals {
   agent_lab_stores       = { for s in coalesce(data.proxmox_datastores.agent_lab.datastores, []) : s.id => s }
   agent_lab_siblings     = concat(values(local.vms), values(local.containers))
   agent_lab_swap_disk_gb = 2 # Dedicated scratch block device, never a loop-backed swap file.
-  # Keep every existing guest at its configured cap in the budget. Only VM 106 may burst.
+  # Reserve each running or boot-enabled guest's cap. A disabled VM keeps its
+  # disk allocation, but releases RAM. Only VM 106 may burst above its floor.
+  agent_lab_ram_siblings = concat([
+    for vm in values(local.vms) : vm if try(vm.started, true) || try(vm.on_boot, true)
+  ], values(local.containers))
   agent_lab_ram_floor_mb   = var.agent_lab_size.balloon_min_mb > 0 ? var.agent_lab_size.balloon_min_mb : var.agent_lab_size.memory_mb
-  agent_lab_ram_budget_mb  = floor(data.proxmox_virtual_environment_node.agent_lab.memory_total / 1048576) - 2048 - sum([for g in local.agent_lab_siblings : g.memory_mb])
+  agent_lab_ram_budget_mb  = floor(data.proxmox_virtual_environment_node.agent_lab.memory_total / 1048576) - 2048 - sum([for g in local.agent_lab_ram_siblings : g.memory_mb])
   agent_lab_disk_budget_gb = try(floor(local.agent_lab_stores["local-lvm"].space_total / 1073741824 * 0.8), 0) - sum([for g in local.agent_lab_siblings : g.disk_gb])
 }
 
@@ -162,7 +166,7 @@ resource "proxmox_virtual_environment_vm" "agent_lab" {
     }
     precondition {
       condition     = local.agent_lab_ram_floor_mb <= local.agent_lab_ram_budget_mb
-      error_message = "Not enough physical RAM: the ${local.agent_lab_ram_floor_mb} MiB fixed allocation or balloon floor exceeds the ${max(0, local.agent_lab_ram_budget_mb)} MiB left after the other managed guest caps and 2 GiB for PVE. Do not count swap as physical RAM."
+      error_message = "Not enough physical RAM: the ${local.agent_lab_ram_floor_mb} MiB fixed allocation or balloon floor exceeds the ${max(0, local.agent_lab_ram_budget_mb)} MiB left after the running or boot-enabled managed guest caps and 2 GiB for PVE. Do not count swap as physical RAM."
     }
     precondition {
       condition     = try(local.agent_lab_stores["local-lvm"].active, false) && var.agent_lab_size.disk_gb + local.agent_lab_swap_disk_gb <= local.agent_lab_disk_budget_gb

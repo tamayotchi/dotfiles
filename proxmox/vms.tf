@@ -32,9 +32,11 @@ locals {
 
     "105" = {
       name          = "server"
+      started       = false
+      on_boot       = false
       cpu_cores     = 2
       cpu_type      = "host"
-      memory_mb     = 3072
+      memory_mb     = 1024
       disk_gb       = 42
       mac_address   = "02:86:4E:DB:BF:B0"
       agent_enabled = true
@@ -98,7 +100,7 @@ resource "proxmox_virtual_environment_vm" "vms" {
     type = "l26"
   }
 
-  on_boot             = true
+  on_boot             = try(each.value.on_boot, true)
   reboot_after_update = true
   scsi_hardware       = "virtio-scsi-pci"
   serial_device {}
@@ -110,7 +112,7 @@ resource "proxmox_virtual_environment_vm" "vms" {
     }
   }
 
-  started       = true
+  started       = try(each.value.started, true)
   tablet_device = false
   tags          = ["community-script"]
 

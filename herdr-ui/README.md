@@ -59,8 +59,8 @@ Press backtick, release, then:
 | `Shift+D` | Close space |
 | `x` | Ask before closing the current tab in T3, even an idle tab. Esc or Cancel keeps it open. |
 | `Shift+X` | Close tab |
-| `r` | Rename the current tab (T3 layout) |
-| `Shift+R` | Rename tab (original shortcut) |
+| `r` | Rename the current tab |
+| `Shift+R` | Rename the current space |
 | `h/j/k/l` | Focus left/down/up/right |
 | `\|` / `-` | Split right/down |
 | `Shift+F` | Zoom pane |
