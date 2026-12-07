@@ -19,7 +19,7 @@ previous_workspace = "prefix+["
 next_workspace = "prefix+]"
 
 # Tabs
-close_tab = "prefix+shift+x"
+close_tab = "prefix+x"
 rename_tab = "prefix+R"
 previous_tab = "prefix+,"
 next_tab = "prefix+."

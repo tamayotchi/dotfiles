@@ -75,7 +75,7 @@
       "size": {
         "px": 256
       },
-      "min": 208,
+      "min": 263,
       "max": 480,
       "background": "chrome",
       "resizable": false
@@ -220,8 +220,5 @@
     0
   ],
   "titlebar": "none",
-  "traffic_lights": [
-    16,
-    12
-  ]
+  "traffic_lights": [16,8]
 }

@@ -24,7 +24,6 @@
     "cmd-]": "t3-tabs.next",
     "cmd-[": "t3-tabs.prev",
     "cmd-w": "t3-tabs.close-tab",
-    "` x": "t3-tabs.close-tab-confirm",
     "` r": "tab.rename",
     "` shift-r": "space.rename",
     "ctrl-alt-shift-x": "t3-tabs.close-tab",
