@@ -4,6 +4,7 @@ import { descendants, ownStatus, stillSettled, subAgents, terminalByAddress, tre
 import { focusAgent, focusPane } from "./zoom.js";
 import { sidebarParts } from "./sidebar.js";
 import { agentStep } from "./agent-step.js";
+import { machinePrefs, orderedMachines } from "./machine-list.js";
 import { newTab, placeOf } from "./project.js";
 import { t3Settings } from "./layout-settings.js";
 import { KEY } from "./store.js";
@@ -118,13 +119,18 @@ export function navigation(beforeAsk = (_cx) => {}, core = { checking: () => che
     api.arrive?.(s.id);
     run(back ? "tab.select" : "space.select", { id: back ?? s.id });
   }
-  // The spaces the keys count and walk: all but Home, wrapping as space.next does.
+  function listedSpaces() {
+    const home = homeId(), { order, disabled } = machinePrefs();
+    const list = spaces().filter(s => s.id !== home && !disabled.includes(s.machine ?? null));
+    const names = orderedMachines(list.map(s => s.machine ?? null), order);
+    return names.flatMap(m => list.filter(s => (s.machine ?? null) === m));
+  }
   function selectSpace(index) {
-    const s = spaces().filter(s => s.id !== homeId())[index - 1];
+    const s = listedSpaces()[index - 1];
     if (s) showSpace(s);
   }
   function walkSpaces(by) {
-    const list = spaces().filter(s => s.id !== homeId());
+    const list = listedSpaces();
     if (!list.length) return;
     const i = list.findIndex(s => s.active);
     // From Home, the first going forward, the last going back.

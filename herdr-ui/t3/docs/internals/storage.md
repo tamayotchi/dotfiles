@@ -25,6 +25,8 @@
 - 检查模式不触碰这些文件、Files 图片缓存或主题导出，也不占用本次运行的壁纸 `previewsReady`；只有真实窗口初始化才清理遗留缓存和草稿。隔离入口见 [layout-implementation](layout-implementation.md)。
 - **布局文件**只用 `writeTextFile` 带 `expected` 写，在文本里只替换那一个字段，替换后和解析结果核对。`layout.set` 会清空 Herdr 记的点击状态（侧栏宽度、当前 stack、选过的主题），不用于外观字段（[ADR 0009](../adr/0009-settings-hold-real-preferences.md)）。`t3-chrome` 自己写的两项（`traffic_lights[1]`、侧栏节点的 `min`）不算用户的改动：`scripts/update.sh` 在换布局前核对文件有没有被改时不比这两项，因为新副本一加载就会写它们；换上的布局带仓库的值，加载后再对齐一次。其他字段有任何不同仍按冲突停下。
 
+Spaces persists `t3-spaces.machineList` as `{ order, disabled }`, arrays of machine names (`null` for this computer). Only a menu choice writes it. Space navigation reads it even when the sidebar is hidden; folding remains a separate local preference.
+
 ### 壁纸草稿
 
 壁纸目录 `<appHome>/asciicn-wallpaper/` 里：

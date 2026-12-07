@@ -427,9 +427,10 @@ function keysBlock(f, over = {}) {
 async function checkSidebarPrefix() {
   const f = fixture(), stack = f.slots.lists = { id: "sidebar-lists", active: "lists" };
   const send = keysBlock(f), take = () => plain(f.calls.splice(0));
-  for (const dir of ["next", "prev"]) {
-    await send(`browse-${dir}`); assert.deepEqual(take(), [[`space.${dir}`, {}]]);
-  }
+  f.state["t3-spaces.machineList"] = { order: ["vps", null], disabled: [] };
+  await send("space:1"); assert.deepEqual(take(), [["space.select", { id: "s2" }]], "number keys follow the machine order");
+  f.state["t3-spaces.machineList"].disabled.push("vps");
+  await send("browse-prev"); assert.deepEqual(take(), [["space.select", { id: "s1" }]], "sidebar navigation skips disabled machines");
   f.slots.sidebar.hidden = true;
   await send("show-inbox");
   assert.deepEqual(take(), [["layout.show", { id: "sidebar" }], ["layout.select", { stack: stack.id, child: "inbox" }]]);

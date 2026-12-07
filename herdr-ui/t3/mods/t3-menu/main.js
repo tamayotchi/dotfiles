@@ -178,12 +178,16 @@ function items(p, git) {
     // A repo's checkout with no space open: the dim row in Spaces, as T3's project folder (New thread, Copy path).
     case "checkout":
       return grouped([["Open", "space.new", { folder: tg.folder, machine: tg.machine ?? "" }]], [["Copy path", "copy", { text: tg.folder }]]);
-    // A machine's heading in Spaces: its + and, when its core was rebuilt, its Connect.
-    case "machine":
-      return grouped([
+    case "machine": {
+      const action = verb => `t3-spaces.machine-${verb}:${tg.machine ?? ""}`;
+      return grouped(tg.disabled ? [] : [
         ...(tg.connected ? [["New space here", "space.new", { machine: tg.machine ?? "" }]] : []),
         ...(tg.connect ? [["Connect", `t3-spaces.reconnect:${tg.machine}`, {}]] : []),
-      ]);
+      ], [
+        ...(tg.up ? [["Move up", action("up"), {}]] : []),
+        ...(tg.down ? [["Move down", action("down"), {}]] : []),
+      ], [tg.disabled ? ["Enable machine", action("enable"), {}] : ["Disable machine", action("disable"), {}]]);
+    }
     default:
       return [];
   }
@@ -195,6 +199,8 @@ function menuIcon(command, label, args) {
   if (command === "snooze-preset" || command === "custom-snooze") return null;
   const name = command === "copy" ? "copy" : command.startsWith("t3-tabs.settle") ? (label === "Settle" ? "check" : "undo") : command.startsWith("t3-tabs.pin:") ? "pin"
     : command.startsWith("t3-tabs.unpin:") ? "pin-off" : command === "snooze" ? "alarm-clock" : command.startsWith("t3-tabs.wake:") ? "alarm-clock-off"
+    : command.startsWith("t3-spaces.machine-up:") ? "arrow-up" : command.startsWith("t3-spaces.machine-down:") ? "arrow-down"
+    : command.startsWith("t3-spaces.machine-enable:") ? "check" : command.startsWith("t3-spaces.machine-disable:") ? "x"
     : command.startsWith("t3-tabs.unread:") ? "circle-dot"
     : command.endsWith(".close") ? "x" : command.endsWith(".rename") ? "square-pen" : command === "space.new" && args?.folder ? "folder"
     : command.endsWith(".new") ? "plus" : command === "worktree" ? (args?.action === "remove" ? "x" : "git-branch") : command.startsWith("t3-spaces.reconnect:") ? "server"

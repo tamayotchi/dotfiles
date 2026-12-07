@@ -148,6 +148,39 @@ function echoSpaceMoves(list, writes) {
   for (const [name, { id, index }] of writes) if (name === "space.move") list.splice(index - 1, 0, list.splice(list.findIndex(s => s.id === id), 1)[0]);
 }
 
+function checkMachineChoices() {
+  const f = fixture(256);
+  let sp;
+  const load = () => { sp = f.load("t3-spaces"); sp.machines = [{ name: "vps", state: "connected" }, { name: "spare", state: "asleep" }]; };
+  load();
+  const headings = () => { sp.render(cx); return plain(sp.rows.filter(e => e.key === `machine-${e.m ?? "local"}`).map(e => e.m)); };
+  const act = (action, m) => sp.machineAction(action, m, cx);
+  assert.deepEqual(headings(), [null, "spare", "vps"]);
+  act("up", "vps"); act("down", null);
+  assert.deepEqual(headings(), ["vps", null, "spare"]);
+  act("up", "vps"); act("down", "spare");
+  act("disable", "vps");
+  load();
+  assert.deepEqual(headings(), ["vps", null, "spare"], "order survives a reload, including disabled machines");
+  const tree = sp.render(cx), head = find(tree, "machine-vps");
+  assert.ok(strings(head).includes("Disabled") && !find(tree, "space-s2") && !find(head, "machine-add-vps"));
+  fire(head, "on_mouse_down:right", {}, cx);
+  assert.equal(f.overlays.pop().props.target.disabled, true);
+  let probed;
+  sp.repos.update = ({ spaces }) => { probed = spaces.map(s => s.id); };
+  sp.checkNew(cx);
+  assert.ok(!probed.includes("s2"), "Spaces doesn't poll repositories on a disabled machine");
+  act("enable", "vps");
+  assert.ok(find(sp.render(cx), "space-s2"));
+  sp.machines.push({ name: "alpha", state: "asleep" });
+  assert.deepEqual(headings(), ["vps", null, "spare", "alpha"], "new machines follow the saved order");
+  act("disable", null); sp.machines = []; f.spaces().pop();
+  assert.deepEqual(headings(), [null], "keep a way to enable this computer after the last remote goes away");
+  act("enable", null);
+  assert.ok(find(sp.render(cx), "space-s0") && !find(sp.render(cx), "machine-local"));
+  assert.deepEqual(f.calls, [], "machine preferences don't move spaces or focus terminals");
+}
+
 // Mouse release runs against a newer host state than the frame which drew the gap.
 async function lateSpaceDrop(pendingAuto) {
   const f = fixture(256), list = f.spaces(), view = f.load("t3-spaces"), result = repoResults(view, f);
@@ -1014,8 +1047,9 @@ async function checkInbox() {
   root = sp.render(cx);
   assert.deepEqual(rows(root), ["machine-local", "gap-32", "space-s1", "machine-vps", "space-s2"]);
   fire(find(sp.render(cx), "machine-local"), "on_mouse_down:right", {}, cx);
-  assert.deepEqual(plain(f.overlays.pop().props), { tab: "machine", target: { machine: null, connected: true, connect: false } }, "a machine's heading: its + in a menu");
-  assert.equal(find(sp.render(cx), "machine-vps").handlers["on_mouse_down:right"], undefined, "asleep, with nothing to offer, no menu");
+  assert.deepEqual(plain(f.overlays.pop().props), { tab: "machine", target: { machine: null, connected: true, connect: false, disabled: false, up: false, down: true } });
+  fire(find(sp.render(cx), "machine-vps"), "on_mouse_down:right", {}, cx);
+  assert.equal(f.overlays.pop().props.target.up, true, "a sleeping machine can still be moved");
   assert.ok(!find(root, "space-rows").items.some(n => keyOf(n)?.startsWith("leaving-")), "nothing leaves: the lifted row is still there");
   root = sp.render(cx);
   assert.deepEqual([rows(root)[2], fly(root, "space-s1").style.top], ["gap-32", 33], "then the rows make way, sliding");
@@ -1682,6 +1716,7 @@ async function checkInbox() {
 (async () => {
   for (const pendingAuto of [false, true]) await lateSpaceDrop(pendingAuto);
   removedSpaceDropAnchor();
+  checkMachineChoices();
   await homeNextTiming();
   await checkInbox();
   {

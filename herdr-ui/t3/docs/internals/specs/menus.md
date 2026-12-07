@@ -29,7 +29,7 @@ Context menus (`t3-menu`, opened through `shared/menu.js`), submenus (`shared/su
 - Send back: a sub-agent split out on its own whose parent still lives.
 - Close pane, on an agent: the terminal address has a live pane, including a sub-agent before its first status report. Runs `t3-tabs.close-pane`, which confirms and leaves first as × does.
 - Copy address: terminals and pane headers; a click copies the address (such as `t2`), which the row doesn't show; never mod panes.
-- Machine heading: New space here and Connect, only when connected or its core was rebuilt.
+- Machine heading: Move up/down where a neighbour exists, Disable machine or Enable machine. Only enabled headings offer New space here when connected or Connect when rebuilt.
 
 ### Not done
 

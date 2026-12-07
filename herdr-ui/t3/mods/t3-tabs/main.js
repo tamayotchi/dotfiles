@@ -120,8 +120,7 @@ export default class Tabs extends View {
         else if (command === "show-spaces" || command === "show-inbox") this.switchSidebar(command === "show-spaces" ? "lists" : "inbox");
         else if (command === "browse-prev" || command === "browse-next") {
           const dir = command === "browse-prev" ? "prev" : "next";
-          if (inboxShown()) await this.navigation.handle(dir, cx);
-          else run(`space.${dir}`);
+          await this.navigation.handle(inboxShown() ? dir : `space-${dir}`, cx);
         }
         else if (command === "toggle-sidebar") this.toggleSidebar();
         else if (command === "settle") await this.settle(cx);

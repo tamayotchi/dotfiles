@@ -308,7 +308,11 @@ assert.deepEqual(choose({ tab: "space", target: { id: "s1" } }, "Close"), [["spa
   assert.deepEqual(choose({ tab: "space", target: { id: "s1" } }, "Copy path"), [["clipboard", "/work/s1"]], "where it is now");
   assert.deepEqual(labels({ tab: "checkout", target: { folder: "/work/r", machine: null } }), ["Open", "Copy path"]);
   assert.deepEqual(choose({ tab: "checkout", target: { folder: "/work/r", machine: null } }, "Open"), [["space.new", { folder: "/work/r", machine: "" }]]);
-  assert.deepEqual(labels({ tab: "machine", target: { machine: "vps", connected: true, connect: false } }), ["New space here"]);
+  const machineMenu = target => ({ tab: "machine", target });
+  assert.deepEqual(labels(machineMenu({ machine: "vps", connected: true, up: true })), ["New space here", "Move up", "Disable machine"]);
+  const disabled = machineMenu({ machine: null, disabled: true, connected: true, down: true });
+  assert.deepEqual(labels(disabled), ["Move down", "Enable machine"]);
+  assert.deepEqual(choose(disabled, "Enable machine"), [["t3-spaces.machine-enable:", {}]]);
   assert.deepEqual(choose({ tab: "machine", target: { machine: "vps", connected: false, connect: true } }, "Connect"), [["t3-spaces.reconnect:vps", {}]]);
   assert.deepEqual(labels({ tab: "global" }), [], "no menu for nothing in particular");
   // Drawn: a rule between groups only, and only Remove worktree in red.

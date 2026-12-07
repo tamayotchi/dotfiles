@@ -9,6 +9,7 @@ import { projectMark, monogramColor } from "./project.js";
 import { newSpaceButton } from "./new-space.js";
 import { repoFacts } from "./repos.js";
 import { spaceOrdering } from "./ordering.js";
+import { machinePrefs, orderedMachines } from "./machine-list.js";
 import { dragGone, glow, hoverKept, tip, tipMark, POINTER_WATCH, pointerMoved } from "./tip.js";
 import { openMenu } from "./menu.js";
 import { stopsInit, stopsEnd, stop, focusRoot, enter } from "./focus.js";
@@ -21,6 +22,7 @@ import { prepareSpace } from "./space-arrival.js";
 
 // T3's project row, and its list's 1px between items (gap-px). A drag's math goes by the pitch.
 const ROW = 32, STACK = 1, PITCH = ROW + STACK;
+const machineId = name => name === "local" ? "remote:local" : name ?? "local";
 // Docked alone there's no Inbox to be behind.
 const listInView = (root = layout()) => {
   const { rail, stack } = sidebarParts(root);
@@ -38,8 +40,10 @@ export default class Spaces extends View {
       for (;;) {
         const command = await nextCommand();
         if (command === "focus") enter(this, cx, "space-new");
-        // A machine heading's menu (t3-menu): its Connect.
-        else if (command.startsWith("reconnect:")) {
+        else if (command.startsWith("machine-")) {
+          const match = /^machine-(up|down|enable|disable):(.*)$/.exec(command);
+          if (match) this.machineAction(match[1], match[2] || null, cx);
+        } else if (command.startsWith("reconnect:")) {
           const name = command.slice("reconnect:".length), machine = this.machines.find(k => k.name === name) ?? this.reconnecting[name]?.machine;
           if (machine) this.reconnect(machine, cx);
         }
@@ -84,7 +88,9 @@ export default class Spaces extends View {
       this.machinesSeen = seen;
       this.machinesDirty = true;
     }
-    const sp = spaces(), active = window().active, draw = sp.some((s) => !this.shown.has(s.id)) || this.order.due(now);
+    const { disabled } = machinePrefs();
+    const sp = spaces().filter(s => !disabled.includes(s.machine ?? null));
+    const active = window().active, draw = sp.some((s) => !this.shown.has(s.id)) || this.order.due(now);
     // layout() copies the whole tree: skip when already in view and neither active nor drawing;
     // once hidden, check every tick so returning to view wakes polling immediately.
     const inView = !this.wasInView || active || draw ? listInView() : true;
@@ -127,7 +133,7 @@ export default class Spaces extends View {
 
   reconnect(machine, cx) {
     const name = machine.name;
-    if (this.reconnecting[name]?.busy) return;
+    if (machinePrefs().disabled.includes(name) || this.reconnecting[name]?.busy) return;
     const state = this.reconnecting[name] ??= { machine, removed: false };
     state.busy = true;
     state.error = null;
@@ -168,6 +174,29 @@ export default class Spaces extends View {
     });
   }
 
+  machineNames(sp, order) {
+    return orderedMachines([null, ...sp.map(s => s.machine ?? null), ...this.machines.filter(m => !m.temporary).map(m => m.name), ...Object.keys(this.reconnecting)], order);
+  }
+
+  machineAction(action, name, cx) {
+    const prefs = machinePrefs(), names = this.machineNames(spaces(), prefs.order);
+    const at = names.indexOf(name);
+    if (at < 0) return;
+    if (action === "up" || action === "down") {
+      const other = at + (action === "up" ? -1 : 1);
+      if (other < 0 || other >= names.length) return;
+      // Swap visible neighbours without losing a temporarily absent machine's saved slot.
+      const order = [...new Set([...prefs.order, ...names])];
+      const a = order.indexOf(name), b = order.indexOf(names[other]);
+      [order[a], order[b]] = [order[b], order[a]];
+      prefs.order = order;
+    } else if (action === "disable" && !prefs.disabled.includes(name)) prefs.disabled = [...prefs.disabled, name];
+    else if (action === "enable" && prefs.disabled.includes(name)) prefs.disabled = prefs.disabled.filter(m => m !== name);
+    else return;
+    setShared(KEY.machineList, prefs);
+    cx.notify();
+  }
+
   toggleRepo(repo, cx) {
     this.foldedRepos.has(repo) ? this.foldedRepos.delete(repo) : this.foldedRepos.add(repo);
     localStorage.setItem("repos.folded", JSON.stringify([...this.foldedRepos]));
@@ -180,8 +209,9 @@ export default class Spaces extends View {
   // `sp`, `ps`: the draw's one read of spaces() and panes().
   grouped(t, sp, ps) {
     const rows = this.order.rows(sp, ps), lifting = Boolean(this.drag?.moved), here = sp.find(s => s.active)?.machine ?? null;
-    const remote = [...new Set([...rows.map(r => r.w.machine).filter(Boolean), ...this.machines.filter(m => !m.temporary).map(m => m.name), ...Object.keys(this.reconnecting)])].sort();
-    const nested = el => remote.length ? el.ml(16) : el;
+    const prefs = machinePrefs(), machineNames = this.machineNames(sp, prefs.order);
+    const headers = machineNames.length > 1 || prefs.disabled.includes(null);
+    const nested = el => headers ? el.ml(16) : el;
     const draw = (r, ghost) => nested(r.head ? this.repoHead(r, t, ps, ghost) : this.row(r, t, ps, ghost));
     const entry = (r) => ({ key: r.head ? r.w.id : `space-${r.w.id}`, h: PITCH, m: r.w.machine ?? null, r, el: draw(r), ghost: () => draw(r, true) });
     const plain = (key, m, draw) => ({ key, h: PITCH, m, el: nested(draw(false)), ghost: () => nested(draw(true)) });
@@ -191,35 +221,38 @@ export default class Spaces extends View {
       return layout === "loading" || (!layout && this.machines.some(k => k.name === m && k.state === "connected"))
         || sp.some(s => (s.machine ?? null) === m && !this.shown.has(s.id));
     };
-    const loadingRow = m => plain(`machine-loading-${m ?? "local"}`, m, ghost => div().when(!ghost, el => el.id(`machine-loading-${m ?? "local"}`))
+    const loadingRow = m => plain(`machine-loading-${machineId(m)}`, m, ghost => div().when(!ghost, el => el.id(`machine-loading-${machineId(m)}`))
       .h(ROW).flex_none().px(8).flex().items_center().text_color(t.dim).child("Loading…"));
-    if (!remote.length) return loading(null) && !rows.length ? [loadingRow(null)] : rows.map(entry);
-    const machineNames = [null, ...remote];
-    return machineNames.flatMap((m) => {
+    if (!headers) return loading(null) && !rows.length ? [loadingRow(null)] : rows.map(entry);
+    return machineNames.flatMap((m, index) => {
       const mine = rows.filter((r) => (r.w.machine ?? null) === m);
-      const repair = this.reconnecting[m];
+      const repair = m && this.reconnecting[m];
       const machine = this.machines.find(k => k.name === m) ?? repair?.machine;
       const connected = !m || machine?.state === "connected";
       const rebuilt = this.rebuilt(machine) || !!repair;
       const folded = this.folded.has(m);
-      const id = m ?? "local";
+      const id = machineId(m);
+      const disabled = prefs.disabled.includes(m), name = m ?? "This computer";
+      const menu = (_e, cx) => openMenu(this, "machine", { machine: m, connected, connect: rebuilt && !repair?.busy, disabled, up: index > 0, down: index + 1 < machineNames.length }, cx);
       // Drawn as the agents list's shelves, T3's: the chevron at the row's end and its + as T3's folder has it.
       // By the row's id: this computer's m is null, which a cleared field would equal. Kept as Agents' headings are, as a leave can go missing.
       const head = hoverKept(this, "overMachine", `machine-${id}`, h_flex().id(`machine-${id}`).h(ROW).flex_none().mx(2).px(8).gap(8).items_center()
         .rounded(6).bg(alpha(t.foreground, "0f")).text_size(12).font_medium().text_color(t.foreground)
-        .role("button").accessibility_label(`${folded ? "Expand" : "Collapse"} ${m ?? "This computer"}`))
-        // Its + and its Connect in a menu; asleep, with neither, it has none.
-        .when(connected || (rebuilt && !repair?.busy), el => el.on_mouse_down("right", (_e, cx) => openMenu(this, "machine", { machine: m, connected, connect: rebuilt && !repair?.busy }, cx)))
-        .on_click((_e, cx) => {
+        .role("button").accessibility_label(disabled ? `${name}, disabled. Machine options` : `${folded ? "Expand" : "Collapse"} ${name}`))
+        .on_mouse_down("right", menu)
+        .on_click(disabled ? menu : (_e, cx) => {
           folded ? this.folded.delete(m) : this.folded.add(m);
           localStorage.setItem("machines.folded", JSON.stringify([...this.folded]));
           cx.notify();
         })
         // -1: the glyph's own inset, so its edge meets the heading and the spaces' marks.
-        .child(svg(`mods/t3-spaces/icons/${m ? "server" : "monitor"}.svg`).size(14).ml(-1).flex_none())
-        // The dot describes the machine, so it follows its name, however short.
-        .child(h_flex().flex_1().min_w(0).gap(8).items_center()
-          .child(div().min_w(0).truncate().font_semibold().child(m ?? "This computer"))
+        .child(svg(`mods/t3-spaces/icons/${m ? "server" : "monitor"}.svg`).size(14).ml(-1).flex_none());
+      const heading = el => ({ key: `machine-${id}`, h: PITCH, m, el: stop(this, t, `machine-${id}`, el) });
+      const title = div().min_w(0).truncate().font_semibold().child(name);
+      if (disabled) return [heading(head.text_color(t.muted).child(title.flex_1()).child(div().flex_none().child("Disabled")))];
+      // The dot describes the machine, so it follows its name, however short.
+      const header = head.child(h_flex().flex_1().min_w(0).gap(8).items_center()
+          .child(title)
           .child(tipMark(this, t, `machine-state-${id}`, connected ? "Connected" : (machine?.state ?? "asleep").replace(/_/g, " ").replace(/^./, c => c.toUpperCase()), div().size(6).rounded_full().flex_none().bg(connected ? t.ansi2 : t.dim)))
           .child(div().flex_none().px(4).rounded(4).text_size(10).text_color(m ? t.accent : t.muted)
             .bg(alpha(m ? t.accent : t.foreground, "18")).child(m ? "REMOTE" : "LOCAL"))
@@ -257,10 +290,8 @@ export default class Spaces extends View {
           .role("button").accessibility_label("New space here")
           .on_click(() => run("space.new", { machine: m ?? "" })), 8);
       });
-      // A machine rarely goes, and when it does its heading just goes: no ghost.
-      const heading = { key: `machine-${id}`, h: PITCH, m, el: stop(this, t, `machine-${id}`, head) };
-      if (rebuilt) return [heading];
-      return [heading, ...(folded ? [] : mine.length ? mine.map(entry) : [loading(m) ? loadingRow(m) : empty])];
+      if (rebuilt || folded) return [heading(header)];
+      return [heading(header), ...(mine.length ? mine.map(entry) : [loading(m) ? loadingRow(m) : empty])];
     });
   }
 
