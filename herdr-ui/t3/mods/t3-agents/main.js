@@ -16,12 +16,14 @@ import { agentEntries, agentStatus, STACK, RANK, SECTION } from "./rows.js";
 import { sidebarParts } from "./sidebar.js";
 import { KEY, closedKey, readLocal } from "./store.js";
 import { prunePins, setPinned } from "./pins.js";
+import { machinePrefs } from "./machine-list.js";
 const SORTS = [
   { id: "priority", label: "Priority", icon: "clock" },
   { id: "grouped", label: "Grouped by space", icon: "layers" },
 ];
 const sortOf = () => SORTS.find((s) => s.id === shared("agents.sort")) ?? SORTS[0];
 
+const machineOf = (addr) => addr.includes("/") ? addr.split("/", 1)[0] : null;
 const SORT_WIDTH = 200;
 // Past this many rows the list is windowed (render); before its first measure it draws this tall, and two rows past each end.
 const WINDOW_AT = 50, FIRST_H = 800, OVERDRAW = 74;
@@ -125,11 +127,10 @@ export default class Agents extends View {
   // right after a start, or while a machine connects, its agents aren't listed yet.
   prune(all) {
     const kept = prunePins(all);
-    const machine = (addr) => (addr.includes("/") ? addr.split("/")[0] : "");
-    const heard = new Set(all.map((k) => machine(k.address)));
+    const heard = new Set(all.map((k) => machineOf(k.address)));
     const live = new Set(all.filter((k) => k.state === "live").map((k) => k.address));
     // Group headers (sp-…, sec-…, pinned) fold under the same store; only agents' entries end.
-    const ended = Object.keys(this.folded).filter((k) => !/^(sp-|sec-|pinned$)/.test(k) && heard.has(machine(k)) && !live.has(k));
+    const ended = Object.keys(this.folded).filter((k) => !/^(sp-|sec-|pinned$)/.test(k) && heard.has(machineOf(k)) && !live.has(k));
     for (const k of ended) delete this.folded[k];
     if (ended.length) localStorage.setItem("folded", JSON.stringify(this.folded));
     return kept;
@@ -196,7 +197,11 @@ export default class Agents extends View {
 
   // `parts`: where the sidebar is, read once a look (layout() copies the whole tree).
   compute(parts = sidebarParts(layout())) {
-    const sort = sortOf(), { every, all, sp, now, pins } = this.observe(), f = focused(), ps = panes(), pinSet = new Set(pins);
+    const sort = sortOf(), observed = this.observe(), { sp, now, pins } = observed, f = focused(), ps = panes(), pinSet = new Set(pins);
+    const disabled = new Set(machinePrefs().disabled);
+    const enabled = (row) => !disabled.has(machineOf(row.address));
+    const every = disabled.size ? observed.every.filter(enabled) : observed.every;
+    const all = disabled.size ? observed.all.filter(enabled) : observed.all;
     const listed = new Map(every.map((a) => [a.address, a.status]));
     // A mod pane has no agent of its own, and Herdr's is then the chosen one, else the first of all: it counts only in that tab, as in the inbox.
     const shown = f?.pane && !f.terminal && !every.some((a) => a.tab === f.tab && a.address === f.agent) ? null : f?.agent ?? f?.terminal;
@@ -238,7 +243,8 @@ export default class Agents extends View {
     // counts: Idle folds by default, and leaving a row there would take it off the walk, with no key back.
     const ordered = groups.flatMap(g => g.members), order = [...new Set(ordered.map(a => a.address))];
     this.publishRows({ order, view: ancestor }, parts);
-    return { sort, list: ordered, all, shown, ancestor, ps, sp, now, byPriority, facts, listed, groups, parts };
+    return { sort, list: ordered, all, shown, ancestor, ps, sp, now, byPriority, facts, listed, groups, parts,
+      allDisabled: observed.every.length > 0 && every.length === 0 };
   }
 
   publishRows(drawn, parts) {
@@ -336,7 +342,9 @@ export default class Agents extends View {
               .when(Boolean(rail), el => el.child(railToggle()))),
       )
       .when(list.length === 0, (el) =>
-        el.child(div().px(16).py(24).text_center().text_size(12).line_height("16px").text_color(t.dim).child("No agent status yet. Agents show up here when they report their status. Older versions and agents inside tmux may not.")),
+        el.child(div().px(16).py(24).text_center().text_size(12).line_height("16px").text_color(t.dim).child(data.allDisabled
+          ? "Agents are hidden. Enable a machine in Spaces to see its agents."
+          : "No agent status yet. Agents show up here when they report their status. Older versions and agents inside tmux may not.")),
       )
       .when(!windowed, (el) => el.child(v_flex().id("ag-list").flex_1().min_h(0).px(8).pb(8)
         // The rows in one box that scrolls, so the leaving ones placed in it scroll with them.

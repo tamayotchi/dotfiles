@@ -35,7 +35,7 @@ Spaces and Agents share the column equally, each at least 90px. Each heading is 
 
 ### Sorting and groups
 
-- Sort by space or by priority. Pinned is a shared group in either sort.
+- Sort by space or by priority. Both sorts omit agents and sub-agents on disabled machines, including pinned agents, without changing their pins. Collapsing a machine in Spaces does not filter Agents.
 - Priority headers use the Inbox shelves' 32px form. Space headers use T3's project-folder form: 8 above, a 16px mark, the medium name, and a right-click space menu.
 - A closed group shows its hidden count and urgency mark, and keeps the viewed row outside the fold.
 - Each draw or one-second tick observes the current agents, terminals and pins (`observe`): it updates history and drops fold choices and pins for ended agents on machines it has heard from. With Lists selected or Agents docked alone, shown or hidden, it then groups, and the same group member order feeds both `setAgentOrder` and `t3-agents.rows`. Behind the Inbox the tick stops after observing: nothing is sorted, grouped or published.

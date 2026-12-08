@@ -143,7 +143,7 @@ pane mod 只有通过 `shared("<mod>.program") = { icon, tint, name, inbox: true
 | Agent，含面包屑父级／子 agent 行 | 顶层 Pin/Unpin；Inbox 下子树不忙时 Settle/Un-settle、符合条件 Snooze/Wake、子树空闲且 `turn > 0` 时 Mark unread；未由 `pi.session` 命名的顶层 agent 显示 Rename（与另一顶层 agent 共用标签时显示 Rename tab）；Copy address；Send back 父级；Close pane |
 | Space，含分组／面包屑／筛选行 | New tab；Rename；Copy 当前 path；仓库 New/Open worktree；linked worktree 的 Remove worktree（`ansi1`）；Close |
 | 未开 checkout 虚行 | Open、Copy path |
-| 机器标题 | Move up/down、Disable machine / Enable machine（保留标题和连接）；可用时显示 New space here 或 Connect |
+| 机器标题 | Move up/down、Disable machine / Enable machine（隐藏或恢复该机器的空间和 Agents 列表项，保留标题和连接）；可用时显示 New space here 或 Connect |
 | Tab | New tab、Rename、Close |
 | 终端／pane 头／zoom 段／mod 卡 | Split right/down、Zoom pane/Unzoom pane；终端 Copy address；把右键交程序或取回；Send back；Close pane |
 

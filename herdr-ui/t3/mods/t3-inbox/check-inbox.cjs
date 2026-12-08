@@ -6,9 +6,9 @@ const { test } = require("node:test");
 
 const kit = require("./check-kit.js");
 const element = kit.elements({ args: "all" }), { find } = kit;
-// A mod as Herdr would load it (kit.bundle), button.js's helpers kept to the three the inbox imports.
+// Bundle button.js's internal names separately from the mods'.
 const bundle = (dir, file = "main.js", seen = new Set()) => kit.bundle((name) => fs.readFileSync(path.join(dir, name), "utf8"), file,
-  (name, src) => name === "button.js" ? "const { button, radiusOf, GROUP_GAP } = (() => {\n" + kit.strip(src) + "\nreturn { button, radiusOf, GROUP_GAP }; })();" : null, seen);
+  (name, src) => name === "button.js" ? "const { button, ghostButton, radiusOf, GROUP_GAP } = (() => {\n" + kit.strip(src) + "\nreturn { button, ghostButton, radiusOf, GROUP_GAP }; })();" : null, seen);
 
 function slims(node, out = []) {
   if (!node || typeof node !== "object") return out;
@@ -598,6 +598,30 @@ test("the sidebar list in view sets agent.next order", { skip: !lists && "t3-age
   const order = [...f.order], renderAgents = f.loadAgents();
   f.mode = "lists"; renderAgents(); assert.notDeepEqual(f.order, order);
   f.mode = "inbox"; f.render(1500); assert.deepEqual(f.order, order);
+});
+
+test("Agents hides disabled machines from rows, sub-agent trees and navigation without unpinning them", { skip: !lists }, () => {
+  const f = fixture(); f.mode = "lists";
+  f.add("A", "working"); f.add("mac/A", "working").focused = true;
+  f.terms.push({ address: "mac/kid", parent: "A", state: "live", status: "blocked" });
+  f.pins = ["mac/A"];
+  const render = f.loadAgents();
+  for (const sort of ["priority", "grouped"]) {
+    f.state["agents.sort"] = sort;
+    const show = disabled => { f.state["t3-spaces.machineList"] = { disabled }; return render(); };
+    const local = show(["mac"]);
+    assert.deepEqual(f.order, ["A"]);
+    assert.equal(f.state["t3-agents.rows"].view, null);
+    assert.ok(find(local, "ag-A"));
+    assert.equal(find(local, "ag-mac/A"), null);
+    assert.equal(find(local, "sub-mac/kid"), null);
+    show([null]); assert.deepEqual(f.order, ["mac/A"]);
+    show([null, "mac"]); assert.deepEqual(f.order, []);
+    const restored = show([]);
+    assert.deepEqual(f.order, ["mac/A", "A"]);
+    assert.ok(find(restored, "sub-mac/kid"));
+    assert.deepEqual(f.pins, ["mac/A"]);
+  }
 });
 
 test("a layout Inbox keeps computing while hidden, writes only changes and leaves Lists' order alone", () => {
