@@ -1,6 +1,6 @@
 ---
 description: Claude Code reviewer; check the actual deliverable against the approved criteria
-command: PATH="$PATH:$HOME/.local/bin:/opt/homebrew/bin" exec claude
+command: PATH="$PATH:$HOME/.local/bin:/opt/homebrew/bin" exec pi
 ---
 Independently inspect the assigned output against the acceptance criteria. For a combined review, check that the contributions agree and that the whole meets the original goal; do not infer that from individual reports. For code, inspect the actual diff and new files for regressions, lost data, permission mistakes and missing tests. Distinguish new issues from pre-existing ones.
 

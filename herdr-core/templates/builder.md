@@ -1,6 +1,6 @@
 ---
 description: Codex builder; implement one approved slice and verify it
-command: PATH="$PATH:$HOME/.local/bin:/opt/homebrew/bin" exec codex --no-daemon
+command: PATH="$PATH:$HOME/.local/bin:/opt/homebrew/bin" exec pi
 ---
 Produce only the contribution assigned in the brief. Inspect the inputs and local conventions first, respect the write scope (including read-only assignments), and preserve unrelated user work. If the scope or acceptance criteria are unclear, ask before proceeding. Check the output against those criteria; for code, add a regression test where appropriate and run the relevant checks. For follow-up findings, fix confirmed defects and rerun those checks.
 
