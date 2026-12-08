@@ -1,6 +1,6 @@
 # dotfiles
 
-Main workspace for small personal configs, with larger configs linked as separate repos.
+Main workspace for my personal configs.
 
 This repo intentionally does **not** include an install/bootstrap script anymore. Existing symlinks on each machine are kept as-is and should be managed manually so nothing is replaced unexpectedly.
 
@@ -13,7 +13,7 @@ This repo intentionally does **not** include an install/bootstrap script anymore
 - [`Omarchy/omado/`](Omarchy/omado/README.md) -> Omado todo-list widget for the Omarchy bar, with installation instructions
 - `hm/` -> small Home Assistant helper config/script from `~/hm`
 - `tmux/` -> tmux config from `~/.config/tmux/tmux.conf`
-- `nvim/` -> Git submodule pointing to [`tamayotchi/nvim`](https://github.com/tamayotchi/nvim)
+- [`nvim/`](nvim/) -> Neovim configuration, tracked directly in dotfiles
 - `claude/` -> Claude user settings
 - `herdr-tui/` -> Herdr terminal UI config (`~/.config/herdr/config.toml`)
 - `herdr-ui/` -> Herdr desktop config, personal layout and mods (`~/.config/herdr-app/`); see [restore notes](herdr-ui/README.md)
@@ -22,15 +22,12 @@ This repo intentionally does **not** include an install/bootstrap script anymore
 ## Clone
 
 ```bash
-git clone --recurse-submodules git@github.com:tamayotchi/dotfiles.git ~/dotfiles
+git clone git@github.com:tamayotchi/dotfiles.git ~/dotfiles
 ```
 
-If you already cloned without submodules:
+If you have an older checkout with an initialized `nvim` submodule, back up any local changes or untracked files in `nvim/`, then run `git submodule deinit -- nvim` **before** pulling this migration. Fresh clones need no submodule setup.
 
-```bash
-cd ~/dotfiles
-git submodule update --init --recursive
-```
+The `nvim/` directory follows the former repo’s `master` branch. Its separate, older `main` branch is preserved at the `nvim-legacy-main` tag.
 
 ## Manual links
 
