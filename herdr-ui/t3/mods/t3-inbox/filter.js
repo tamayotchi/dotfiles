@@ -52,11 +52,11 @@ export function inboxSearchResults(model, query) {
   }).sort((x, y) => y.score - x.score);
 }
 
-export function inboxMatches(view, { sp, every }) {
+export function inboxMatches(view, { sp, every, scope }) {
   const q = view.search.value().toLowerCase();
   const home = shared(KEY.home);
   const entrySpaces = new Set(every.map((a) => a.space));
-  const eligible = sp.filter((s) => s.id !== home && (entrySpaces.has(s.id) || view.scope.includes(s.id)));
+  const eligible = sp.filter((s) => s.id !== home && (entrySpaces.has(s.id) || scope.includes(s.id)));
   return [{ id: null, name: "All spaces" }, ...eligible].filter((s) => s.name.toLowerCase().includes(q));
 }
 

@@ -7,6 +7,7 @@ import { agents, terminals, panes, spaces, focused, theme, shared, setShared, se
 import { modStatus, programOf } from "./name.js";
 import { descendants, ownStatus, stillSettled, terminalByAddress } from "./tree.js";
 import { inboxFacts } from "./facts.js";
+import { machinePrefs } from "./machine-list.js";
 import { inboxWorktrees } from "./worktree.js";
 import { stopsInit, stopsEnd, focusRoot, enter } from "./focus.js";
 import { FIRST, trackInboxRows, inboxInView, inboxFields, inboxSections } from "./row-model.js";
@@ -275,13 +276,20 @@ export default class Inbox extends View {
     // Home's mod is no one's work, whatever it reports (docs/adr/0005).
     const homeSpace = shared(KEY.home), withHome = props()?.home, modPanes = new Map();
     for (const p of ps) if (p.mod) { const xs = modPanes.get(p.tab); if (xs) xs.push(p); else modPanes.set(p.tab, [p]); }
-    const every = [...runs, ...sp.filter((s) => s.id !== homeSpace).flatMap((s) => s.tabs.flatMap((c) => {
+    const observed = [...runs, ...sp.filter((s) => s.id !== homeSpace).flatMap((s) => s.tabs.flatMap((c) => {
       const cards = (modPanes.get(c.id) ?? []).filter((x) => programOf(x)?.inbox);
       return (withHome ? cards : runs.some(a => a.tab === c.id) ? [] : cards.slice(0, 1)).map(p => ({ ...p,
         address: `pane:${p.pane}`, status: modStatus(p) ?? "idle", focused: p.pane === f?.pane,
         space: s.id, space_name: s.name, program: { name: p.title, ...programOf(p) } }));
     }))];
-    const inView = inboxInView(every, all, f);
+    const term = terminalByAddress(all), facts = inboxFacts(term, ps, sp);
+    const disabled = new Set(machinePrefs().disabled);
+    const machineEnabled = (a) => !disabled.size || !disabled.has(facts(a).machine);
+    // Keep tracking live cards and their labels; machine visibility only changes what Inbox shows.
+    const every = disabled.size ? observed.filter(machineEnabled) : observed;
+    const current = inboxInView(observed, all, f);
+    const inView = disabled.size && !every.some(a => a.address === current) ? null : current;
+    let scope = this.scope.filter(id => sp.some(s => s.id === id && !disabled.has(s.machine ?? null)));
     // As T3's route reveal: an agent brought into view from elsewhere (a key, the picker, its pane) that the space
     // filter hides widens the filter to every space, kept. Not on the first draw, and a filter you pick isn't undone.
     // Only while the Inbox is the mode (or docked alone): moving about in Lists isn't bringing a card into view.
@@ -292,16 +300,13 @@ export default class Inbox extends View {
     if (searching && routeChanged) this.searchRoute = visible ? inView : null;
     const normalRoute = !searching && (routeChanged || (this.searchRoute && this.searchRoute === inView));
     if (!searching || !visible) this.searchRoute = null;
-    if (inboxMode && normalRoute && inView && this.scope.length) {
+    if (inboxMode && normalRoute && inView && scope.length) {
       const a = every.find((x) => x.address === inView);
-      if (a && !this.scope.includes(a.space)) { this.scope = []; localStorage.setItem("scope", "[]"); this.limit = FIRST; }
+      if (a && !scope.includes(a.space)) { this.scope = scope = []; localStorage.setItem("scope", "[]"); this.limit = FIRST; }
     }
     if (!visible) this.cancelReveal();
     else if (normalRoute) this.requestReveal(inView === this.hovered ? null : inView, cx);
     this.inView = inView;
-    // A space that's gone reads as all; its id stays stored, so the scope returns with it.
-    const scope = this.scope.filter((id) => sp.some((s) => s.id === id));
-    const term = terminalByAddress(all);
     // The key reports an explicit return; a label cleared by Undo, even in another window, keeps its place.
     const unsettled = shared(KEY.unsettled) ?? {};
     const returned = new Set(all.filter((k) => unsettled[k.address] !== undefined && unsettled[k.address] !== this.unsettledBefore[k.address]
@@ -310,11 +315,10 @@ export default class Inbox extends View {
     for (const [key, of] of Object.entries(this.pending)) {
       for (const [k, v] of Object.entries(of)) if (!term.has(k) || (!this.writing[`${key} ${k}`]?.unsure && (term.get(k).labels?.[key] ?? "") === v)) delete of[k];
     }
-    const facts = inboxFacts(term, ps, sp);
-    const fields = inboxFields({ every, all, term, pending: this.pending, changed: this.changed, now, inView });
+    const fields = inboxFields({ every: observed, all, term, pending: this.pending, changed: this.changed, now, inView });
     const { viewing, settledAt, kids, state, running, napUntil, hidden, since, working, begun } = fields;
     // New work brings a settled agent back (tree.js). Hidden ones too.
-    for (const a of every) {
+    for (const a of observed) {
       const label = this.pending.settled[a.address] ?? term.get(a.address)?.labels?.settled;
       if (label && !stillSettled({ labels: { settled: label }, turn: term.get(a.address)?.turn }, ownStatus(a.status, a.address, all), kids.get(a.address))) this.setLabelDue("settled", a.address, "", cx);
     }
@@ -325,15 +329,15 @@ export default class Inbox extends View {
     // it work), or, with the Inbox selected (docs/adr/0002), being looked at once it has woken. In the layout, t3-tabs handles
     // failure and new-turn clearing (ADR 0002 & 0003); here only woke-on-view runs, and standalone keeps all three.
     const failed = (a) => term.get(a.address)?.status === "error" || descendants(all, a.address).some((k) => k.status === "error");
-    for (const a of every) {
+    for (const a of observed) {
       const until = napUntil(a);
       if (!until) continue;
-      const woke = inboxMode && active && viewing(a) && until <= now;
+      const woke = inboxMode && active && a.address === inView && until <= now;
       const turned = !withHome && active && viewing(a) && running(a) && ["idle", "done"].includes(this.changed[a.address]?.s);
       if (woke || (!withHome && (failed(a) || turned))) this.setLabelDue("snoozed", a.address, "", cx);
     }
     const tabs = new Map(sp.flatMap((s) => s.tabs.map((c) => [c.id, c])));
-    this.track(every.map((a) => ({
+    this.track(observed.map((a) => ({
       address: a.address, s: state(a) === "blocked" ? "blocked" : running(a) ? "working"
         : state(a) === "done" && kids.get(a.address).includes("working") ? "done" : "idle",
       turn: term.get(a.address)?.turn ?? 0, excluded: pins.includes(a.address) || Boolean(settledAt(a)) || hidden(a), returned: returned.has(a.address),
@@ -357,7 +361,8 @@ export default class Inbox extends View {
     }
     if (publish) this.publishRows(inboxMode, [...pinned, ...out, ...busyRows], [...napRows, ...rows], inView,
       [...pinned, ...out, ...work, ...nap, ...put]);
-    return { now, all, ps, sp, f, every, inView, inboxMode, scope, term, pins, wake, facts, ...fields, ...sections };
+    return { now, all, ps, sp, f, every, inView, inboxMode, scope, term, pins, wake, facts, machineEnabled,
+      allDisabled: observed.length > 0 && !every.length, ...fields, ...sections };
   }
 
   // `cards` lead the rows, and say how many: the tab bar's Settle goes on to the next of them (t3.settings).

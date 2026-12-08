@@ -624,6 +624,46 @@ test("Agents hides disabled machines from rows, sub-agent trees and navigation w
   }
 });
 
+test("Inbox hides disabled machines across shelves, search, the space filter and navigation", () => {
+  const f = fixture();
+  f.context.spaces = () => [{ id: "s1", machine: null, name: "One", tabs: [] }, { id: "s2", machine: "mac", name: "Two", tabs: [] }];
+  f.add("here");
+  for (const [id, status] of [["mac/pin", "idle"], ["mac/work", "working"], ["mac/nap", "idle"], ["mac/done", "idle"]]) f.add(id, status).space = "s2";
+  f.rows[1].focused = true;
+  f.pins = ["mac/pin"];
+  f.label("mac/nap", "snoozed", "9000"); f.label("mac/done", "settled", "100:0");
+  f.review("review", "tab-review", "s2");
+  f.mod.open = f.mod.napOpen = f.mod.workOpen = f.mod.scopeOpen = true;
+  f.mod.pick({ id: "s2" }, true, f.cx);
+  const show = disabled => { f.state["t3-spaces.machineList"] = { disabled }; f.render(); };
+  const published = () => plain(f.state["t3-inbox.rows"]);
+  show([]);
+  const before = published();
+  assert.deepEqual(new Set(before.order), new Set(["mac/pin", "mac/work", "mac/nap", "mac/done", "pane:review"]));
+  show(["mac"]);
+  assert.deepEqual(published(), { order: ["here"], cards: 1, view: null });
+  assert.deepEqual(f.order, ["here"]);
+  for (const id of ["scope-s2", "card-pane:review", "ghost-card-mac/pin", "ghost-slim-mac/nap", "working-header", "settled-header", "snoozed-header"]) assert.equal(find(f.tree, id), null, id);
+  const search = searchInbox(f); search.query("mac"); assert.deepEqual(searchResults(f), []);
+  search.query("review"); assert.deepEqual(searchResults(f), []); search.query("");
+  show([null, "mac"]); assert.deepEqual(published().order, []);
+  show([null]); assert.deepEqual(published(), before);
+  assert.deepEqual(f.pins, ["mac/pin"]); assert.equal(f.data.get("scope"), '["s2"]');
+});
+
+test("a hidden Inbox filters a remote address before its space loads without marking it seen", () => {
+  const f = fixture(); f.hidden = true; f.context.props = () => ({ home: "t3-tabs.home" });
+  f.add("A"); const remote = f.add("mac/B"); remote.space = "missing"; remote.focused = true;
+  f.label("mac/B", "snoozed", "500"); f.state["t3-spaces.machineList"] = { disabled: ["mac"] };
+  const tick = f.watches.find(w => w.ms === 1000).fn;
+  tick(f.cx); f.flush();
+  assert.deepEqual(plain(f.state["t3-inbox.rows"]), { order: ["A"], cards: 1, view: null });
+  assert.deepEqual(f.labelled, []);
+  f.state["t3-spaces.machineList"].disabled = []; tick(f.cx); f.flush();
+  assert.equal(f.state["t3-inbox.rows"].view, "mac/B");
+  assert.deepEqual(f.labelled, ["label mac/B snoozed="]);
+});
+
 test("a layout Inbox keeps computing while hidden, writes only changes and leaves Lists' order alone", () => {
   const f = fixture(), a = f.add("A", "working"); f.add("B");
   f.context.props = () => ({ home: "t3-tabs.home" }); f.render();

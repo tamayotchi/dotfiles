@@ -111,7 +111,7 @@ export function inboxList(view, t, model, drag, draw, cx) {
   };
   // A row that left, drawn inert where it was and fading out, riding as T3's clones do.
   const leaving = (x) => {
-    if (x.kind === "marker") return null;
+    if (x.kind === "marker" || !model.machineEnabled(x.a)) return null;
     let drawn;
     if (!kids.has(x.key)) kids.set(x.key, []); // Gone: drawn as it was, with no sub-agents.
     try { drawn = x.kind === "slim" ? slim(x.a, true) : card(x.a, true); } catch { return null; } // Gone with too much of its state.
@@ -191,7 +191,8 @@ export function inboxList(view, t, model, drag, draw, cx) {
     const filtered = scoped.length > 0 && every.length > 0;
     const all = "show-all-spaces";
     add(fly("m:empty", "marker", v_flex().px(8).py(24).gap(4).items_center().text_center().text_size(12).line_height("16px").text_color(t.dim)
-      .child(div().child(!every.length ? "Nothing here yet. Agents and panes that report a status show up here."
+      .child(div().child(model.allDisabled ? "Cards are hidden. Enable a machine in Spaces to see its Inbox cards."
+        : !every.length ? "Nothing here yet. Agents and panes that report a status show up here."
         : !filtered ? "No matching cards." : scoped.length > 1 ? "Nothing in these spaces yet" : `Nothing in ${scoped[0].name} yet`))
       .when(filtered, (el) => el.child(stop(view, t, all, div().id(all).px(4).rounded(4).font_medium().text_color(t.foreground)
         .hover((s) => s.underline()).role("button").accessibility_label("Show all spaces")
