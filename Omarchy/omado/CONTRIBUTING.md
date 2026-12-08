@@ -10,18 +10,13 @@ Thanks for contributing to Omado, a minimal todo-list bar widget for Omarchy.
 
 ## Local Setup
 
-Omado runs as an Omarchy Quickshell plugin. Install Omarchy and clone the plugin into its plugin directory:
-
-```sh
-git clone https://github.com/tamayotchi/Omado ~/.config/omarchy/plugins/tamayotchi.omado
-omarchy plugin enable tamayotchi.omado
-```
+Follow the [installation instructions](README.md#installation) to link the plugin from your dotfiles checkout. Make changes in `Omarchy/omado/`.
 
 After making changes, reload or restart the Omarchy shell so Quickshell loads updated QML and JavaScript files.
 
 ## Testing Changes
 
-Run automated tests before submitting:
+From `Omarchy/omado/`, run automated tests before submitting:
 
 ```sh
 npm test

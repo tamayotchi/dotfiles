@@ -1,8 +1,14 @@
-name: CI
+name: Omado CI
 
 on:
   push:
+    paths:
+      - 'Omarchy/omado/**'
+      - '.github/workflows/omado.yml'
   pull_request:
+    paths:
+      - 'Omarchy/omado/**'
+      - '.github/workflows/omado.yml'
 
 permissions:
   contents: read
@@ -22,4 +28,5 @@ jobs:
           node-version: 22
 
       - name: Run tests
+        working-directory: Omarchy/omado
         run: npm test

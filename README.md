@@ -10,6 +10,7 @@ This repo intentionally does **not** include an install/bootstrap script anymore
   - `pi/skills/subagent` -> Pi delegation through Herdr App's `hc` CLI
   - `pi/prompts/feature.md` -> `/feature` coordinates the worker roles in your current chat
 - [`herdr-core/templates/`](herdr-core/README.md) -> Herdr worker roles on each machine (`~/.config/herdr-core/templates`)
+- [`Omarchy/omado/`](Omarchy/omado/README.md) -> Omado todo-list widget for the Omarchy bar, with installation instructions
 - `hm/` -> small Home Assistant helper config/script from `~/hm`
 - `tmux/` -> tmux config from `~/.config/tmux/tmux.conf`
 - `nvim/` -> Git submodule pointing to [`tamayotchi/nvim`](https://github.com/tamayotchi/nvim)

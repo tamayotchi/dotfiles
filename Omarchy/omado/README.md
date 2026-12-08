@@ -33,19 +33,15 @@ task. The plugin does not modify Hyprland configuration.
 
 ## Installation
 
-Omado is a bar widget for the Omarchy shell (Quickshell). Install with the
-Omarchy CLI:
+With [dotfiles](../../README.md) cloned at `~/dotfiles`, link the widget into the Omarchy shell and enable it:
 
 ```sh
-omarchy plugin add https://github.com/tamayotchi/Omado --enable
+mkdir -p ~/.config/omarchy/plugins
+ln -sT ~/dotfiles/Omarchy/omado ~/.config/omarchy/plugins/tamayotchi.omado &&
+  omarchy plugin enable tamayotchi.omado
 ```
 
-Or clone it manually:
-
-```sh
-git clone https://github.com/tamayotchi/Omado ~/.config/omarchy/plugins/tamayotchi.omado
-omarchy plugin enable tamayotchi.omado
-```
+If the destination already exists, the link command stops without replacing it. Back up any local edits and move the old plugin directory outside `plugins/` before retrying. Once linked, update Omado by pulling the dotfiles repo.
 
 ## Removal
 
