@@ -1,0 +1,20 @@
+{
+    "schemaVersion": 1,
+    "id": "tamayotchi.omado",
+    "name": "Omado",
+    "version": "1.2.0",
+    "author": "tamayotchi",
+    "description": "A draggable todo list for your Omarchy bar with Dropbox sync",
+    "kinds": [
+        "bar-widget"
+    ],
+    "entryPoints": {
+        "barWidget": "BarWidget.qml"
+    },
+    "barWidget": {
+        "displayName": "Omado",
+        "description": "A draggable todo list for your Omarchy bar with Dropbox sync",
+        "category": "Productivity",
+        "allowMultiple": false
+    }
+}
