@@ -15,7 +15,7 @@ Geometry, constants and edge rules of the Inbox sidebar (`t3-inbox`) and its Sno
 ## Shelves
 
 - Pinned and Active cards occupy the top. Working, Snoozed and Settled are bottom-anchored folded shelves when they have entries; when space runs out they follow the cards in the same scrolling list.
-- Header: 32px, 2px further out than the rows, padding 8, a dim 12px label, a normal-weight count and a 12px chevron. Shelf chevrons switch direction directly (no cross-fade).
+- Shelf headers are 32px high with 8px padding. A count badge follows the muted 12px label and the 12px chevron stays at the far edge.
 - A folded shelf still shows the row in view, and leaves it out of the hidden count. The row in view also stays visible beyond the Settled page.
 - Settled pages with Show more. A Settle can appear on the shelf immediately; ending settled processes belongs to [Clean up](dialogs.md#clean-up).
 
@@ -25,7 +25,7 @@ Geometry, constants and edge rules of the Inbox sidebar (`t3-inbox`) and its Sno
 - Line 1: space mark and name; at the right the state or time: Working with its duration, Failed, Approval, Input, Needs you, Done, otherwise age. Line 2: the agent's title. Optional line 3: branch, truncated in the middle, preceded by a 14px `FolderGit2` icon for a verified linked worktree.
 - The program icon (60%) and the remote-machine mark end the metadata line, else the title line.
 - Titles of the viewed, needs-you and done agents are medium `foreground`; others normal `muted`, brightened on hover. Hover never moves anything.
-- Working cards are 70% until hovered or viewed.
+- Working cards use 90% opacity until hovered or viewed. Blocked cards use a 6% status tint with foreground text. Selection takes precedence.
 - A pinned card shows a pin after its space mark.
 
 ### Attention

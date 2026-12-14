@@ -2,9 +2,11 @@
 
 Geometry, constants and edge rules of the 40px tab row (`t3-tabs`, plus the `actions` and `window-end` blocks), tab navigation and close safety. The [RECIPE](../../../RECIPE.md) says what the bar shows; shared sizes are in [t3-tokens](../t3-tokens.md); why the Inbox bar follows the agent is [ADR 0010](../../adr/0010-inbox-tab-bar-follows-the-agent.md).
 
+In the personal layout `spaceTabs` keeps the full row and the new tab button visible in both sidebar modes. The breadcrumb rules below apply to layouts without that option. The strip and its navigation share one snapshot per draw.
+
 ## Lists tabs
 
-- 24px, radius 6, 12px text; the active tab and a hovered one take the `chrome` on and hover fills (t3-tokens「按钮」).
+- Tabs are 24px high with radius 6 and 12px text. The active label uses medium weight and tintable icons use the accent. The active and hover fills follow the chrome button tokens.
 - `shared/tab.js`, shared with the panel head's tabs. All the space's tabs: a 16px leading slot with the 12px program or terminal icon, the name, a trailing 16px state slot (kept empty without a state, so the width doesn't follow it). Hover or keyboard focus turns the leading slot into the close button (12px `×`, radius 4, `tab` surface), over the icon as T3's; the state stays at the end. The `×` is a keyboard stop only while it shows.
 - At least 96px for short names (t3-tokens「有意不同」).
 - Full names until crowded. Then the longest shrink first, the active tab to 240px and the others to 144px; then the strip scrolls.

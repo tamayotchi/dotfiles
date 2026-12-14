@@ -103,11 +103,14 @@ function repoResults(view, fixture) {
   tabs[0].active = true;
   tabs.push({ id: 'shell', name: 'Shell', named: true }, { id: 'peer', name: 'Other agent', named: true });
   f.agents().push({ ...f.agents()[0], address: 'peer', tab: 'peer', focused: false });
-  f.slots.mode = { id: 'sidebar-lists', active: 'lists' };
+  f.slots['sidebar-lists'] = { id: 'sidebar-lists', active: 'lists' };
+  const switcher = f.load('t3-chrome', { part: 'sidebar-modes' });
   const bar = f.load('t3-tabs', node(layout, 'tabs').content.props), end = f.load('t3-tabs', node(layout, 'tabs-end').content.props);
   const keyProps = layout.floating.find(n => n.id === 'tabs-keys').content.props;
-  for (const mode of ['lists', 'inbox']) {
-    f.slots.mode.active = mode;
+  for (const mode of ['inbox', 'lists']) {
+    fire(find(switcher.render(cx), mode), 'on_click', {}, cx);
+    assert.equal(f.slots['sidebar-lists'].active, mode);
+    assert.equal(find(switcher.render(cx), mode).style.aria_selected, true);
     const row = bar.render(cx), ids = walk(find(row, 'tab-strip')).map(n => n.key).filter(k => ['tab-b0', 'tab-shell', 'tab-peer'].includes(k));
     assert.deepEqual(ids, ['tab-b0', 'tab-shell', 'tab-peer']);
     assert.equal(find(row, 'crumb'), null);
@@ -164,6 +167,8 @@ function checkMachineChoices() {
   assert.deepEqual(headings(), ["vps", null, "spare"], "order survives a reload, including disabled machines");
   const tree = sp.render(cx), head = find(tree, "machine-vps");
   assert.ok(strings(head).includes("Disabled") && !find(tree, "space-s2") && !find(head, "machine-add-vps"));
+  const count = tree => parseInt(strings(find(tree, "spaces-heading"))[0], 10);
+  assert.equal(count(tree), 2, "disabled machines don't contribute to the open space count");
   fire(head, "on_mouse_down:right", {}, cx);
   assert.equal(f.overlays.pop().props.target.disabled, true);
   let probed;
@@ -171,7 +176,13 @@ function checkMachineChoices() {
   sp.checkNew(cx);
   assert.ok(!probed.includes("s2"), "Spaces doesn't poll repositories on a disabled machine");
   act("enable", "vps");
-  assert.ok(find(sp.render(cx), "space-s2"));
+  const remote = f.spaces()[2];
+  remote.status = "blocked";
+  const enabled = sp.render(cx);
+  assert.equal(count(enabled), 3);
+  assert.notEqual(find(enabled, "space-s2").style.accessibility_label, remote.name);
+  remote.status = "working";
+  assert.equal(find(sp.render(cx), "space-s2").style.accessibility_label, remote.name, "clear the alert when work resumes");
   sp.machines.push({ name: "alpha", state: "asleep" });
   assert.deepEqual(headings(), ["vps", null, "spare", "alpha"], "new machines follow the saved order");
   act("disable", null); sp.machines = []; f.spaces().pop();
@@ -575,7 +586,7 @@ for (const width of [208, 256]) {
 {
   const f = fixture(208), ag = f.load("t3-agents");
   for (const status of ["working", "blocked", "idle", "done"]) {
-    const slot = ag.status(f.theme(), { status });
+    const slot = f.scopes.get("t3-agents").agentStatus(ag, f.theme(), status);
     assert.equal(slot.style.size, 20, `${status} keeps the same status column`);
     const mark = slot.items[0];
     assert.ok(mark.style.w === 12 && "justify_center" in mark.style, `${status} mark is centred 12 wide, as T3's one-line row, so centers line up`);
@@ -583,7 +594,9 @@ for (const width of [208, 256]) {
     assert.equal(slot.handlers.on_click, undefined, "status remains an indicator, not a pin target");
   }
   const at = ag.render(cx), heading = find(at, "agents-heading");
-  assert.deepEqual([heading.style.pr, find(heading, "ag-sort").style.h, find(heading, "ag-sort").style.w, find(heading, "ag-sort").style.rounded], [8, 28, 28, 8], "T3's header button, 8 from the edge");
+  const sort = find(heading, "ag-sort");
+  assert.deepEqual([heading.style.pr, sort.style.h, sort.style.w, sort.style.rounded], [8, 28, undefined, 6], "the sort button fits its label");
+  assert.ok(strings(sort).length, "the visible sort label opens the menu too");
   assert.equal(heading.items[0].style.text_color, f.theme().muted, "section titles are a step brighter than group labels");
   // A space's group is T3's project folder: its mark and name, the chevron where the rows' content ends.
   const group = find(at, "sp-s0"), chevron = inFlow(group).at(-1);
@@ -1802,6 +1815,10 @@ async function checkInbox() {
       f.slots["sidebar-lists"] = { id: "sidebar-lists", active: "inbox" };
       f.spaces().push({ id: "fresh", name: "fresh", folder: "/work/fresh", machine: null, tabs: [] });
       assert.deepEqual(poll(), { machines: 1, layout: 1, draws: 0 }, "behind the Inbox");
+      const { spaces, panes } = scope;
+      scope.spaces = scope.panes = () => assert.fail("no space or pane copies while Spaces stays hidden");
+      assert.deepEqual(poll(), { machines: 1, layout: 1, draws: 0 });
+      Object.assign(scope, { spaces, panes });
       f.slots["sidebar-lists"].active = "lists";
       assert.deepEqual(poll(), { machines: 1, layout: 1, draws: 1 }, "in view, the new space gets its draw");
     }
@@ -1895,8 +1912,9 @@ async function checkInbox() {
     const f = fixture(256), views = [f.load("t3-chrome"), f.load("t3-chrome", { footer: true }), f.load("t3-tabs"), f.load("t3-pane", { pane: "p0" }), f.load("t3-spaces"), f.load("t3-agents"), f.load("t3-inbox"), f.load("t3-tabs", { part: "end" })];
     fire(views[3].render(cx), "on_hover", true, cx); // A pane's buttons show while its header is hovered.
     for (const view of views) for (const n of walk(view.render(cx))) if (n.hoverStyle.text_color) assert.ok(!walk(n).some(c => c.kind === "svg"), `${n.key}: a hover style can't brighten its icon`);
-    const rest = f.theme().dim, bright = f.theme().foreground;
+    const bright = f.theme().foreground;
     for (const [view, id] of [[views[0], "sidebar-toggle"], [views[1], "clean-up"], [views[7], "tab-new"], [views[4], "space-new"], [views[5], "ag-sort"]]) {
+      const rest = id === "ag-sort" ? f.theme().muted : f.theme().dim;
       const color = () => find(view.render(cx), id).style.text_color;
       assert.equal(color(), rest, `${id} at rest`);
       fire(find(view.render(cx), id), "on_hover", true, cx);
@@ -1911,7 +1929,7 @@ async function checkInbox() {
     const toggle = () => find(views[0].render(cx), "sidebar-toggle");
     fire(toggle(), "on_hover", true, cx);
     fire(toggle(), "on_click", {}, cx);
-    assert.equal(toggle().style.text_color, rest, "the toggle goes with the sidebar, so it can't wait for the pointer to report leaving");
+    assert.equal(toggle().style.text_color, f.theme().dim, "the toggle goes with the sidebar, so it can't wait for the pointer to report leaving");
   }
   {
     // Every control says what it is. A pane's header focuses it; it's no control.
@@ -3092,18 +3110,28 @@ async function checkInbox() {
   }
   {
     // A draw reads a host list once, however many rows ask about it: each read copies the whole list.
-    const f = fixture(256), drawn = (name, lists) => {
-      f.load(name);
+    const f = fixture(256), drawn = (name, lists, props = {}) => {
+      f.load(name, props);
       const scope = f.scopes.get(name), reads = {};
       for (const k of lists) { const read = scope[k]; scope[k] = () => { reads[k]++; return read(); }; }
       // A copy started after the counting: what its init hands on (ordering.js) is counted too.
-      const view = f.also(name, {});
+      const view = f.also(name, props);
       for (const k of lists) reads[k] = 0;
       view.render(cx);
       return reads;
     };
     assert.deepEqual(drawn("t3-spaces", ["spaces", "panes"]), { spaces: 1, panes: 1 }, "Spaces, with a machine's heading and its +");
-    assert.deepEqual(drawn("t3-agents", ["layout"]), { layout: 1 }, "Agents: where the sidebar is, for publishing and for the reveal");
+    const once = { spaces: 1, agents: 1, terminals: 1, panes: 1, layout: 1 };
+    assert.deepEqual(drawn("t3-tabs", Object.keys(once), { spaceTabs: true }), once, "the tab strip shares navigation's snapshot");
+    assert.deepEqual(drawn("t3-agents", Object.keys(once)), once, "agent labels use the same snapshot as the tree");
+    assert.deepEqual(drawn("t3-inbox", Object.keys(once)), once, "card titles use the same snapshot as the inbox");
+  }
+
+  {
+    const f = fixture(256), first = cx.watches.length;
+    f.ui.window = { platform: "linux" };
+    f.load("t3-chrome");
+    assert.ok(!cx.watches.slice(first).some(w => w.ms === 250), "no traffic light polling outside macOS");
   }
 
   // Settings' Sidebar section: what the sidebar shows, Inbox or Lists, as ⌘⇧L switches it. Read from the layout each time, not

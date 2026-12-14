@@ -1,12 +1,10 @@
-// Workspace spaces: stable colored avatars, worktrees under their checkout, grouped by machine when more than one is known.
-// After a space's name, its repo only where unusual (branch, ahead/behind); agent state lives in the agents list, not here.
-
 import { View, div, svg } from "gpui-kit";
 import { foldArrow, planMotion, flying, leavingRows } from "./motion.js";
 import { v_flex, h_flex } from "gpui-base";
 import { checking, spaces, machines, panes, focused, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, props, layout, nextCommand } from "herdr";
 import { projectMark, monogramColor } from "./project.js";
 import { newSpaceButton } from "./new-space.js";
+import { statusMark } from "./status-mark.js";
 import { repoFacts } from "./repos.js";
 import { spaceOrdering } from "./ordering.js";
 import { machinePrefs, orderedMachines } from "./machine-list.js";
@@ -88,24 +86,22 @@ export default class Spaces extends View {
       this.machinesSeen = seen;
       this.machinesDirty = true;
     }
-    const { disabled } = machinePrefs();
-    const sp = spaces().filter(s => !disabled.includes(s.machine ?? null));
+    const returned = !this.wasInView;
+    if (returned && !listInView()) return;
+    const { disabled } = machinePrefs(), all = spaces();
+    const sp = disabled.length ? all.filter(s => !disabled.includes(s.machine ?? null)) : all;
     const active = window().active, draw = sp.some((s) => !this.shown.has(s.id)) || this.order.due(now);
-    // layout() copies the whole tree: skip when already in view and neither active nor drawing;
-    // once hidden, check every tick so returning to view wakes polling immediately.
-    const inView = !this.wasInView || active || draw ? listInView() : true;
-    if (!inView) {
+    // layout() copies the whole tree. An inactive window only needs that check before drawing.
+    if (!returned && (active || draw) && !listInView()) {
       this.wasInView = false;
       return;
     }
-    const returned = !this.wasInView;
     this.wasInView = true;
     if (this.machinesDirty || (returned && now - this.machinesRefreshedAt >= 15000)) {
       this.refreshMachines(cx);
     }
-    const visible = Boolean(active || draw);
-    this.repos.update({ spaces: sp, panes: panes(), machines: known, active, visible, folded: this.folded }, now);
-    if (draw && visible) cx.notify();
+    this.repos.update({ spaces: sp, panes: panes(), machines: known, active, visible: active || draw, folded: this.folded }, now);
+    if (draw) cx.notify();
   }
 
   refreshMachines(cx) {
@@ -207,9 +203,9 @@ export default class Spaces extends View {
   // The list's rows, each { key, h, el, ghost, m (its machine), r (a space's or repo's row) }; ghost() draws one
   // without the ids, handlers and labels the list uses.
   // `sp`, `ps`: the draw's one read of spaces() and panes().
-  grouped(t, sp, ps) {
+  grouped(t, sp, ps, prefs) {
     const rows = this.order.rows(sp, ps), lifting = Boolean(this.drag?.moved), here = sp.find(s => s.active)?.machine ?? null;
-    const prefs = machinePrefs(), machineNames = this.machineNames(sp, prefs.order);
+    const machineNames = this.machineNames(sp, prefs.order);
     const headers = machineNames.length > 1 || prefs.disabled.includes(null);
     const nested = el => headers ? el.ml(16) : el;
     const draw = (r, ghost) => nested(r.head ? this.repoHead(r, t, ps, ghost) : this.row(r, t, ps, ghost));
@@ -299,6 +295,7 @@ export default class Spaces extends View {
   // branch goes when the name already says it (a worktree is named after its branch),
   // and master/main go: nearly every space is on one.
   gitTail(g, tree, name, t, id, ghost) {
+    if (!g) return null;
     const n = (count, what) => `${count} commit${count === 1 ? "" : "s"} to ${what}`;
     const mark = (mid, label, el) => ghost ? el : tipMark(this, t, mid, label, el);
     const raw = g.branch ?? "detached";
@@ -306,14 +303,8 @@ export default class Spaces extends View {
     const branch = same(raw) || raw === "master" || raw === "main" ? "" : raw;
     const repo = tree || same(g.name) ? "" : g.name;
     const where = [repo, branch].filter(Boolean).join(" \u00b7 ");
-    return h_flex()
-      .flex_1()
-      .min_w(0)
-      .gap(6)
-      .justify_end()
-      .items_center()
-      .text_size(12)
-      .text_color(t.dim)
+    if (!where && !g.ahead && !g.behind) return null;
+    return h_flex().flex_1().min_w(0).gap(6).justify_end().items_center().text_size(12).text_color(t.muted)
       .when(Boolean(where), (el) => el.child(div().min_w(0).truncate().child(where)))
       .when(g.ahead > 0, (el) => el.child(mark(`ahead-${id}`, n(g.ahead, "push"), div().text_color(t.ansi2).child(`\u2191${g.ahead}`))))
       .when(g.behind > 0, (el) => el.child(mark(`behind-${id}`, n(g.behind, "pull"), div().text_color(t.ansi1).child(`\u2193${g.behind}`))));
@@ -353,18 +344,11 @@ export default class Spaces extends View {
   }
 
   row({ w, g, tree, kids = 0, hiding = kids }, t, ps, ghost) {
-    const on = w.active;
-    // A checkout with worktrees folds them as an agent folds its sub-agents: an arrow at the
-    // end, and folded, the count; dim, brightening when hovered.
+    const on = w.active, blocked = w.status === "blocked";
+    const tail = this.gitTail(g, tree, w.name, t, w.id, ghost);
     const foldId = `space-fold-${w.id}`;
     const rowId = `space-${w.id}`;
-    const el = v_flex()
-      .relative()
-      .px(8)
-      .h(ROW)
-      .flex_none()
-      .justify_center()
-      .rounded(8)
+    const el = v_flex().relative().px(8).h(ROW).flex_none().justify_center().rounded(6)
       .when(on, (el) => el.bg(t.selected))
       // The same tree lines as sub-agents: from the checkout's avatar center, turning into the branch icon.
       .when(tree === "├─", el => el.child(div().absolute().left(15.25).top(0).bottom(-STACK).w(1.5).bg(t.input)))
@@ -377,16 +361,19 @@ export default class Spaces extends View {
           .when(Boolean(tree), el => el.pl(20).child(h_flex().size(16).flex_none().items_center().justify_center()
             .child(svg("mods/t3-spaces/icons/git-branch.svg").size(16).text_color(t.dim))))
           .when(!tree, el => el.child(projectMark("mods/t3-spaces", w, 16, t, ps)))
-          .child(div().min_w(0).max_w(150).truncate().font_medium().text_color(alpha(t.foreground, "e6")).child(w.name))
-          .child(g ? this.gitTail(g, tree, w.name, t, w.id, ghost) : div().flex_1())
+          .child(div().min_w(0).truncate().font_medium().text_color(on ? t.foreground : alpha(t.foreground, "cc"))
+            .when(Boolean(tail), el => el.max_w(150)).when(!tail, el => el.flex_1()).child(w.name))
+          .when(Boolean(tail), el => el.child(tail))
+          .when(blocked, el => el.child(statusMark("mods/t3-spaces", t, "blocked", 14)))
           .when(kids > 0, el => el.child(this.foldButton(t, foldId, g.repo, hiding, ghost))),
-      );
+      )
+      .when(on, el => el.child(div().absolute().left(0).top(8).bottom(8).w(3).rounded_full().bg(t.accent)));
     if (ghost) return el;
     const select = () => { prepareSpace(w.id); run("space.select", { id: w.id }); };
     return stop(this, t, rowId, el
       .id(rowId)
       .role("button")
-      .accessibility_label(w.name)
+      .accessibility_label(blocked ? `${w.name}, needs you` : w.name)
       .when(!on && !this.drag?.moved, (el) => el.hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected)))
       // Held by its space and where it was drawn: a move under it doesn't change what's lifted.
       .on_mouse_down("left", (e) => {
@@ -401,7 +388,7 @@ export default class Spaces extends View {
       })
       .on_mouse_down("right", (_e, cx) => openMenu(this, "space", { id: w.id }, cx)),
     // A space goes by its mouse-up, which a key isn't.
-    8, { enter: select });
+    6, { enter: select });
   }
 
   // Dragging, as T3's sidebar and the inbox do it: press a space and move 6px to lift it, with its worktrees when it's a
@@ -449,13 +436,18 @@ export default class Spaces extends View {
 
   render(cx) {
     const t = theme();
-    const sp = spaces(), ps = panes();
+    const sp = spaces(), ps = panes(), prefs = machinePrefs(), home = shared(KEY.home);
     // While a row's lifted, nothing under the pointer lights or labels itself.
     if (this.drag?.moved) this.hot = this.overMachine = null;
     // The shipped mods (the Terminals picker) still color spaces from "space.colors": the same color, from the name.
-    const colors = Object.fromEntries(sp.filter(p => p.name !== "~").map(p => [p.id, monogramColor(p.name, false)]));
+    const colors = {};
+    let count = 0;
+    for (const s of sp) {
+      if (s.id !== home && !prefs.disabled.includes(s.machine ?? null)) count++;
+      if (s.name !== "~") colors[s.id] = monogramColor(s.name, false);
+    }
     if (JSON.stringify(colors) !== JSON.stringify(shared("space.colors") ?? {})) setShared("space.colors", colors);
-    const rows = this.rows = this.grouped(t, sp, ps);
+    const rows = this.rows = this.grouped(t, sp, ps, prefs);
     // New space here goes as the space it made arrives, with no leave to say so: it would come back lit.
     if (this.hot?.startsWith("machine-new-") && !rows.some((e) => e.key === this.hot)) this.hot = null;
     // A row that left the list (closed, folded away) can't be dropped.
@@ -480,10 +472,8 @@ export default class Spaces extends View {
         cx.stop_propagation();
         this.letGo(cx, true);
       }))
-      // As tall as Inbox's top row, T3's.
-      .child(h_flex().id("spaces-heading").h(32).flex_none().pl(18).pr(8).items_center().justify_between().text_size(12).font_medium().text_color(t.dim)
-        .child(div().text_color(t.muted).child("Spaces"))
-        // The same two as Inbox's top row, so switching modes moves nothing.
+      .child(h_flex().id("spaces-heading").h(32).flex_none().pl(16).pr(8).items_center().justify_between().text_size(12).font_medium()
+        .child(div().text_color(t.muted).child(`${count} open`))
         .child(h_flex().flex_none().items_center()
           .child(tool("space-new", "New space", "folder-plus", newSpaceButton(props()?.newMenu, sp)))
           .child(tool("space-new-tab", "New tab in…", "square-pen", { closed: closedKey(props()?.newMenu ?? "new-menu"), onOpen: () => run("mod.open", { name: props()?.newMenu ?? "new-menu" }) }))))

@@ -1,8 +1,10 @@
 # Herdr T3
 
-Herdr App 的一个安静、近似 T3 Code 的窗口，在 agent 越开越多时替你节约注意力。默认 Inbox 把需要你的 agent 留作卡片，工作中的折进 Working，结束的等你手动 Settle，有新工作时自动回来。Lists 则提供 Spaces + Agents。两者都包含其他机器，共用名字、置顶和状态标记。工作区有窄标签、带框窗格和 Actions 运行按钮；Files 和可选的 pulls.review 页共用右侧 space 面板。
+个人版 Herdr T3 默认在左侧显示 Spaces，右侧面板提供 Files、Changes 和 Agents。需要处理的工作在 Spaces 标上感叹号，并在 Inbox 中以浅色底突出。两种侧栏模式共用活动空间的完整标签栏，支持本机和远程机器。
 
 ![Herdr T3](preview.png)
+
+> 重建个人版时以 [herdr-t3.json](layouts/herdr-t3.json) 为准。`spaceTabs` 让两种模式都使用完整标签栏，`stock-panel` 使用内置 Files、Changes 和右侧 Agents，并单独提供 Lazygit。下文的面包屑和自定义文件标签只适用于上游配置。
 
 ## 你看到什么
 
@@ -17,7 +19,7 @@ Herdr App 的一个安静、近似 T3 Code 的窗口，在 agent 越开越多时
 | 侧栏 | 256 逻辑 px，最小 208、最大 480，外缘可拖；`chrome` |
 | 品牌栏／标签栏／面板头 | 高 40，可拖动窗口 |
 | 侧栏底栏 | 高 44 |
-| Lists 的 Spaces／Agents | 等分，各至少 90 |
+| Spaces／Inbox 切换 | 品牌栏下方 32px，当前选项的图标使用强调色 |
 | 工作区 | `chrome`，包括窗格背后；左右内缩 8，窗格间距和底部留白 8 |
 | 窗格 | `background`，圆角 8，2px 同色边框；单个也带框 |
 | 窗格标题 | 除 Home 外常显，高 28，在框内 |
@@ -32,17 +34,17 @@ Herdr App 的一个安静、近似 T3 Code 的窗口，在 agent 越开越多时
 
 ### Inbox
 
-初始选中 Inbox。顶行是可在侧栏内显示紧凑结果列表的 Search 输入框，然后是 Filter by space、New space、New tab in…。筛选列出 All spaces，以及应用筛选前有 Inbox 条目或已被选中的非 Home space。下面 Pinned、Active 卡片在上；Working、Snoozed、Settled 是贴底的折叠收纳区，带数量，空间不够时并入卡片的滚动。折叠的收纳区仍露出当前查看的行。Settled 收纳已收起的 agent，用 Show more 分页。标题行只显示名称、数量和折叠箭头。
+切换至 Inbox 后，顶行是可在侧栏内显示紧凑结果列表的 Search 输入框，然后是 Filter by space、New space、New tab in…。筛选列出 All spaces，以及应用筛选前有 Inbox 条目或已被选中的非 Home space。下面 Pinned、Active 卡片在上；Working、Snoozed、Settled 是贴底的折叠收纳区，带数量，空间不够时并入卡片的滚动。折叠的收纳区仍露出当前查看的行。Settled 收纳已收起的 agent，用 Show more 分页。标题行只显示名称、数量和折叠箭头。
 
-卡片三行齐全时高 78：space 与状态或时间（Working 加时长、Needs you、Done，否则经过多久），agent 标题，可选的分支行，行末是程序图标和远程机器标记。正在看、需要人、done 的标题是 medium `foreground`，其余 `muted`；工作中卡片平时 70%，悬停或正在看时恢复。Settled、Snoozed 是 36px 窄行，悬停把时间换成 Un-settle 或 Wake；Snoozed 带 `accent` 闹钟，`Woke` 是 `blocked` 文字。悬停卡片或 Agents 行会在右侧出现详情卡。规格：[inbox](docs/internals/specs/inbox.md)。
+卡片三行齐全时高 78：space 与状态或时间（Working 加时长、Needs you、Done，否则经过多久），agent 标题，可选的分支行，行末是程序图标和远程机器标记。正在看、需要人、done 的标题是 medium `foreground`，其余 `muted`；工作中卡片平时 90%，悬停或正在看时恢复。Settled、Snoozed 是 36px 窄行，悬停把时间换成 Un-settle 或 Wake；Snoozed 带 `accent` 闹钟，`Woke` 是 `blocked` 文字。悬停卡片或 Agents 行会在右侧出现详情卡。规格：[inbox](docs/internals/specs/inbox.md)。
 
 ### Lists
 
-Lists 把侧栏分成 Spaces 和 Agents，两者标题高 32，与 Inbox 顶行对齐。Spaces 是 32px 行，16px 标记加中粗名字，多于一台机器时按机器分组（空机器有 `New space here`）。名字旁只显示不寻常的 git 信息（`repo · branch ↑2 ↓1`，省略 `main`／`master`），worktree 带树线挂在仓库下。
+左侧 Spaces 显示已打开的空间数，当前空间以强调色竖条标出。右侧 Agents 显示数量和排序按钮。两者标题高 32。Spaces 是 32px 行，16px 标记加中粗名字，多于一台机器时按机器分组（空机器有 `New space here`）。名字旁只显示不寻常的 git 信息（`repo · branch ↑2 ↓1`，省略 `main`／`master`），worktree 带树线挂在仓库下。
 
 机器报告退出后无法保持 agent 运行时，标题显示警告，即使仍已连接。点击打开 Herdr 的 Add machine 修复说明，不自动执行提权命令；没有报告时不显示警告。
 
-Agents 是 36px 行：程序图标、状态持续时间（`<1m`、`5m`、`3h`、`2d`，悬停换成 pin）和状态标记；正在看和需要人的醒目。可按 space 或优先级排序，两种都有 Pinned 组。子 agent 折在父级下，blocked 或失败的仍露出。规格：[lists](docs/internals/specs/lists.md)。
+Agents 是 36px 行：程序图标、状态持续时间（`<1m`、`5m`、`3h`、`2d`，悬停换成 pin）和状态标记；正在看和需要人的醒目。可按 space 或优先级排序，两种都有 Pinned 组。子 agent 默认展开，点击 Hide N 或 Show N 切换。折叠后仍显示 blocked 或失败的子 agent。规格：[lists](docs/internals/specs/lists.md)。
 
 ### 标签栏
 
@@ -58,7 +60,7 @@ Herdr 原生 zoom 中的标签变为虚线分段组，每 pane 一段。标签�
 
 ### 窗格与子 agent
 
-窗格标题依次是程序图标、有意义的名字（只是程序名、或 Inbox 面包屑已写过时省略）、目录、子 agent 按钮，以及悬停或键盘聚焦时出现的分屏、zoom、关闭控件；窗格头不再在右端单独显示自身状态或收起标记。子 agent 按钮写 `3 ⌄`，只数活后代，有需要你的时用 `blocked` 色，有任意后代在跑时数字前加工作标记；它打开 280 宽的后代列表，按树序并带状态标记。规格：[pane](docs/internals/specs/pane.md)。
+窗格标题依次是程序图标、有意义的名字（与程序名、单窗格的标签名或 Inbox 面包屑重复时省略）、目录、子 agent 按钮，以及悬停或键盘聚焦时出现的分屏、zoom、关闭控件；窗格头不再在右端单独显示自身状态或收起标记。子 agent 按钮写 `3 ⌄`，只数活后代，有需要你的时用 `blocked` 色，有任意后代在跑时数字前加工作标记；它打开 280 宽的后代列表，按树序并带状态标记。规格：[pane](docs/internals/specs/pane.md)。
 
 ### space 面板
 

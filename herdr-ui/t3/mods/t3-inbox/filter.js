@@ -43,7 +43,7 @@ function matchQuality(value, query, midWord) {
 export function inboxSearchResults(model, query) {
   query = fold(query);
   if (!query) return [];
-  const name = namer({ terminals: model.all, spaces: model.sp });
+  const name = namer({ terminals: model.all, spaces: model.sp, agents: model.runs });
   const branches = new Map(model.ps.map((p) => [p.pane, p.branch]));
   return [...model.pinned, ...model.out, ...model.work, ...model.nap, ...model.put].flatMap((a) => {
     const title = name(a);

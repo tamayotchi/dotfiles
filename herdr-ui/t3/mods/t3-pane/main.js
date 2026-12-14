@@ -158,24 +158,26 @@ export default class Pane extends View {
 
   render() {
     const t = theme();
-    if (props()?.kids) return this.kidsMenu(t);
-    const ps = panes(), p = ps.find((q) => q.pane === props()?.pane), sp = p && spaces();
+    const options = props();
+    if (options?.kids) return this.kidsMenu(t);
+    const ps = panes(), p = ps.find(q => q.pane === options?.pane);
     // Home has no header, mod or shell (docs/adr/0005): nothing to split, zoom or close, and Home itself tells where this is.
-    if (!p || sp.find((s) => s.id === shared(KEY.home))?.tabs.some((c) => c.id === p.tab)) return div();
+    if (!p) return div();
+    const sp = spaces(), homeSpace = shared(KEY.home);
+    if (homeSpace && sp.find(s => s.id === homeSpace)?.tabs.some(c => c.id === p.tab)) return div();
     const every = agents(), all = terminals(), named = namer({ terminals: all, spaces: sp, agents: every })(p);
     const pic = programIcon(programOf(p), 14, t.muted);
-    // A name that is only the program's says what its icon already does.
-    // With the Inbox the bar's breadcrumb names the agent in view: an agent's pane shown alone (its tab's only one, or zoomed)
-    // doesn't say it again. Split, the names tell the panes apart.
-    const alone = p.zoomed || ps.filter((q) => q.tab === p.tab).length === 1;
-    const inbox = sidebarParts(layout()).stack?.active === "inbox";
-    const crumbed = alone && inbox && every.some((a) => a.address === p.terminal);
-    const name = crumbed || (!p.mod && pic && named === p.program?.name) ? "" : named;
+    const split = ps.some(q => q.tab === p.tab && q.pane !== p.pane);
+    const alone = p.zoomed || !split;
+    const repeatsTab = !split && sp.some(s => s.tabs.some(c => c.id === p.tab && c.named && c.name === named));
+    const redundant = repeatsTab || (!p.mod && pic && named === p.program?.name)
+      || (alone && every.some(a => a.address === p.terminal) && sidebarParts(layout()).stack?.active === "inbox");
+    const name = redundant ? "" : named;
     // Split, the panes beside the focused one recede, as T3's split terminals do, with no ring: their icon, name and folder a
     // step down, back up while hovered. Its buttons stay as they are.
     const quiet = !alone && !p.focused && !this.hovered;
     // What this agent started speaks through the sub-agent button (tree.js).
-    const kids = subAgents(every, all)(p.terminal);
+    const kids = p.terminal ? subAgents(every, all)(p.terminal) : [];
     const pane = p.pane;
     // The buttons show with the keyboard on the header or one of them, as they do hovered: the header's the stop that gets there.
     const head = `pane-head-${pane}`, tools = ["r", "d", "z", "x"].map((k) => `ph-${k}-${pane}`);
@@ -196,8 +198,8 @@ export default class Pane extends View {
       .on_mouse_down("right", (_e, cx) => openMenu(this, "pane", { pane, terminal: p.terminal }, cx))
       .child(div().id(`ph-icon-${pane}`).size(16).mr(-4).flex_none().flex().items_center().justify_center().when(quiet, (el) => el.opacity(0.5)).when(Boolean(pic), (el) => el.child(pic)))
       .when(Boolean(name), (el) => el.child(div().id(`ph-name-${pane}`).min_w(0).truncate().font_medium().text_color(p.focused ? t.foreground : t.muted).when(quiet, (e) => e.opacity(0.5)).child(name)))
-      .child(div().relative().flex_1().min_w(0).h_full().ml(6).flex().items_center()
-        .child(div().id(`ph-folder-${pane}`).flex_1().min_w(0).truncate().pr(12).text_color(t.dim).when(quiet, (el) => el.opacity(0.5)).child(folder(p.cwd)))
+      .child(div().relative().flex_1().min_w(0).h_full().ml(name ? 6 : 4).flex().items_center()
+        .child(div().id(`ph-folder-${pane}`).flex_1().min_w(0).truncate().pr(12).text_size(12).text_color(t.muted).when(quiet, (el) => el.opacity(0.5)).child(folder(p.cwd)))
         // Over the folder's end, so hovering moves nothing else, as in the agents list and the inbox.
         .when(this.hovered || within(this, [head, ...tools]), el => el.child(h_flex().absolute().top(0).bottom(0).right(0).pl(12).flex_none().gap(GROUP_GAP).items_center().bg(t.background)
           .child(this.button(t, `ph-r-${pane}`, "mods/t3-pane/icons/square-split-horizontal.svg", "Split right", () => run("pane.split", { direction: "right", pane }), "pane.split:right"))

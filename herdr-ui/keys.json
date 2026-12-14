@@ -151,6 +151,12 @@
     "` [": "t3-tabs.browse-prev",
     "` ]": "t3-tabs.browse-next"
   },
+  "mod:tama-lazygit": {
+    "cmd-w": "overlay.close",
+    "ctrl-alt-shift-x": "overlay.close",
+    "cmd-shift-w": "overlay.close",
+    "ctrl-alt-x": "overlay.close"
+  },
   "mod:t3-picker": {
     "cmd-w": "overlay.close",
     "ctrl-alt-shift-x": "overlay.close",

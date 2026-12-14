@@ -2,6 +2,12 @@
 
 English · [中文](CHANGELOG.zh-CN.md)
 
+## 2026-12-13 · Personal layout
+
+- Spaces marks the current project and flags blocked work. Inbox highlights matching cards. Agents shows group counts and a clickable sort label.
+- Switching to a shell clears an unrelated agent highlight. Close shortcuts in Lazygit dismiss its peek and keep the underlying tab open.
+- Tabs, Inbox and Agents reuse data during a redraw. Spaces skips workspace copies while it stays hidden.
+
 ## 2026-11-27
 
 - When git speaks another language (Ubuntu with a language pack), the Spaces list no longer asks again, every minute while Herdr is in front and all at once when you come back to it, whether each folder outside Git is a repo (#16). It used to understand git's "not a git repository" only in English.

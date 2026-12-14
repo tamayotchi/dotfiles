@@ -14,6 +14,7 @@ import { SLIM } from "./list-view.js";
 import { ago } from "./row-model.js";
 import { openMenu } from "./menu.js";
 import { button, radiusOf } from "./button.js";
+import { alpha } from "./color.js";
 import { worktreeLabel } from "./worktree.js";
 
 // The settle key: the layout's tab bar holds it; a standalone Inbox, its own command.
@@ -26,11 +27,11 @@ function left(ms, now) {
 }
 
 export function inboxRowView(view, t, model, actions, drag) {
-  const { now, ps, sp, facts, state, viewing, running, woke, busy, pins, started, since, wake, hidden, napUntil, settledAt } = model;
+  const { now, ps, sp, facts, state, viewing, woke, busy, pins, started, since, wake, hidden, napUntil, settledAt } = model;
   const { settle, unsettle, away, pick, unpinRow } = actions;
   const { dragging, plan, verb, badge, swept, row, open, sweepFrom, justDropped } = drag;
   const zoom = Number(settings()?.zoom) || 1;
-  const title = namer({ terminals: model.all, spaces: sp });
+  const title = namer({ terminals: model.all, spaces: sp, agents: model.runs });
   const checkouts = view.worktrees.frame();
   const hover = (a) => (on, cx) => {
     if (on) { view.hovered = a.address; detailsFor(view, a.address, cx); }
@@ -94,7 +95,7 @@ export function inboxRowView(view, t, model, actions, drag) {
 
   // `ghost`: the copy that follows the pointer, drawn without handlers or ids the list already uses.
   const card = (a, ghost) => {
-    const st = state(a), on = viewing(a);
+    const st = state(a), on = viewing(a), isAwake = woke(a);
     const fact = facts(a), { machine, branch, attention, failed } = fact;
     const linked = checkouts.get(fact, !ghost);
     const pic = programIcon(a.program, 14, t.muted);
@@ -105,7 +106,7 @@ export function inboxRowView(view, t, model, actions, drag) {
     // Settle going would pull the clock, and the menu with it, out from under the pointer.
     const over = !dragging && !view.sweep?.moved && (menu || view.hovered === a.address || within(view, [`card-${a.address}`, `unpin-${a.address}`, `settle-${a.address}`, `snooze-${a.address}`, `woke-${a.address}`]));
     // As T3's rows: what you're on or what wants you leads; the rest recede until hovered, in color only so nothing reflows.
-    const leads = on || ghost || st === "blocked" || st === "done" || woke(a);
+    const leads = on || ghost || st === "blocked" || st === "done" || isAwake;
     const marks = machine || pic ? h_flex().gap(4).flex_none().items_center()
       .when(Boolean(machine), (el) => el.child(div().when(!ghost, (m) => m.id(`machine-${a.address}`).accessibility_label(`On ${machine}`))
         .flex_none().child(svg("mods/t3-inbox/icons/server.svg").size(14).text_color(t.dim))))
@@ -122,7 +123,7 @@ export function inboxRowView(view, t, model, actions, drag) {
       .child(mark).child(div().child(label))
       .when(Boolean(time), (el) => el.children(time.split(" ").map((part) => div().font_family(settings().font_family ?? "JetBrains Mono").child(part))));
     // It wakes where it was, so this carries the weight, as T3's; a click dismisses it, and it stays on hover.
-    const wokeMark = woke(a) && tip(view, t, `woke-${a.address}`, "Clear Woke mark", stop(view, t, `woke-${a.address}`, h_flex().id(`woke-${a.address}`).h(20).gap(4).flex_none().items_center().font_medium().text_color(t.blocked)
+    const wokeMark = isAwake && tip(view, t, `woke-${a.address}`, "Clear Woke mark", stop(view, t, `woke-${a.address}`, h_flex().id(`woke-${a.address}`).h(20).gap(4).flex_none().items_center().font_medium().text_color(t.blocked)
       .hover((s) => s.underline()).on_hover(glow(view, `woke-${a.address}`)).role("button").accessibility_label("Clear Woke mark")
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .on_click((_e, cx) => {
@@ -132,20 +133,22 @@ export function inboxRowView(view, t, model, actions, drag) {
         cx.notify();
       })
       .child(svg("mods/t3-inbox/icons/alarm-clock.svg").size(16).flex_none().text_color(t.blocked)).child("Woke"), 4), { delay });
-    const acting = offer || napOffer, quiet = acting && (menu || !woke(a));
-    // Lifted, or marked by a sweep, the corner says what letting go will do instead.
-    // The state or the time, faded out on hover where Settle fades in over it, as T3's corner.
-    const word = running(a)
-        ? pill(t.working, svg("mods/t3-inbox/icons/circle-dashed.svg").size(16).flex_none().text_color(t.working),
-          "Working", started(a) > 0 && started(a) < Infinity ? took(started(a), now) : null)
-        : st === "blocked"
-          ? pill(failed ? t.ansi1 : t.blocked, statusMark("mods/t3-inbox", t, failed ? "error" : "blocked", 16), attention ?? "Needs you", null)
-          : wokeMark
-            || (st === "done"
-              ? pill(t.ansi2, svg("mods/t3-inbox/icons/circle-check.svg").size(16).flex_none().text_color(t.ansi2), "Done")
-              : div().id(`state-${a.address}`).flex_none().child(since(a) > 0 ? ago(since(a), now) : ""));
-    // Still at work when it wakes, it says both, as T3's row; hovered, Woke stays and Working makes way.
-    const status = running(a) && wokeMark ? h_flex().gap(4).flex_none().items_center().when(!acting, (el) => el.child(word)).child(wokeMark) : word;
+    const acting = offer || napOffer, quiet = acting && (menu || !isAwake);
+    let status;
+    if (st === "working") {
+      const start = started(a), time = start > 0 && start < Infinity ? took(start, now) : null;
+      const mark = svg("mods/t3-inbox/icons/circle-dashed.svg").size(16).flex_none().text_color(t.working);
+      const word = pill(t.working, mark, "Working", time);
+      // A resumed agent can wake while at work. Hover makes room for Woke.
+      status = wokeMark ? h_flex().gap(4).flex_none().items_center().when(!acting, el => el.child(word)).child(wokeMark) : word;
+    } else if (st === "blocked") {
+      status = pill(t.foreground, statusMark("mods/t3-inbox", t, failed ? "error" : "blocked", 16), attention ?? "Needs you");
+    } else if (wokeMark) status = wokeMark;
+    else if (st === "done") status = pill(t.ansi2, svg("mods/t3-inbox/icons/circle-check.svg").size(16).flex_none().text_color(t.ansi2), "Done");
+    else {
+      const at = since(a);
+      status = div().id(`state-${a.address}`).flex_none().child(at > 0 ? ago(at, now) : "");
+    }
     // T3's align="end" with its flip, here since Popover only clamps: right edges together if the menu fits left of the clock, else out over the sidebar.
     const clock = canNap && snoozeButton(view, t, a, { now, offer: napOffer, delay }, pick);
     const corner = ghost ? (verb ? badge(verb) : div())
@@ -175,12 +178,13 @@ export function inboxRowView(view, t, model, actions, drag) {
     // T3's card row, 8 in, not T3's 10, so its words and icons end where the buttons' icons above do (t3-tokens「规则」R3).
     const base = v_flex().id(`${ghost ? "ghost-" : ""}card-${a.address}`).px(8).py(8).flex_none().rounded(6)
       // A working row recedes until it's hovered or in view, as T3's.
-      .when(!ghost, (el) => el.opacity(running(a) && !woke(a) && !on && !over ? 0.7 : 1).transition("opacity", MOTION));
+      .when(!ghost, (el) => el.opacity(st === "working" && !isAwake && !on && !over ? 0.9 : 1).transition("opacity", MOTION));
     return (ghost ? base : row(base, a, details).role("button").accessibility_label(title(a)).on_hover(hover(a)).when(Boolean(menuMod), context(a))
       .on_click(open(a)).on_size_change((size) => { view.cardH = size.height / zoom; }))
       .when(on, (el) => el.bg(t.selected))
+      .when(!on && st === "blocked", el => el.bg(alpha(failed ? t.ansi1 : t.blocked, "10")))
       .when(!on && !ghost && !dragging && !view.sweep?.moved, (el) => el.when(menu, (m) => m.bg(t.hover)).hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected)))
-      .child(h_flex().h(20).gap(6).items_center().text_size(12).text_color(t.dim)
+      .child(h_flex().h(20).gap(6).items_center().text_size(12).text_color(t.muted)
         .child(avatar(a.space, a.space_name, 16))
         // Lifted, a pin keeps its glyph only while it stays among the pins.
         .when(pins.includes(a.address) && (!ghost || plan?.section === "pinned" || !plan), (el) => el.child(pin(a, ghost)))

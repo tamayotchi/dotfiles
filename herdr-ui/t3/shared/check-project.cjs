@@ -30,8 +30,8 @@ const t = { background: "#000000", dim: "DIM" };
   }
   assert.deepEqual([monogram("智能算量"), monogram("~/dev")], ["智", "D"]);
   const tile = projectMark("mods/t3-x", { id: "s1", name: "One" }, 16, t, []), color = monogramColor("One", true);
-  assert.deepEqual([tile.style.size, tile.style.bg, tile.style.text_color, tile.style.text_size, tile.items], [16, color + "24", color, 8.25, ["O"]],
-    "T3's 14% wash of the color, at the size asked, its 8.25 type");
+  assert.deepEqual([tile.style.size, tile.style.bg, tile.style.text_color, tile.style.text_size, tile.items], [16, color + "24", color, 11, ["O"]],
+    "the initial fits the requested tile at the micro label size");
   const folder = projectMark("mods/t3-x", { id: "home", name: "~" }, 16, t, []);
   assert.deepEqual(kit.walk(folder).map((n) => n.source).filter(Boolean), ["mods/t3-x/icons/folder.svg"], "nothing to spell: the calling mod's folder instead");
 }

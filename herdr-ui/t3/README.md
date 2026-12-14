@@ -17,7 +17,7 @@ I'd worked this way in T3 Code: what's running stays out of sight, what needs me
 ## Features
 
 - **Inbox search** shows matching agents in a compact list. Use ↑ and ↓ to choose a result and Enter to open it.
-- **Inbox and Lists**: two sidebars, switched with `cmd-shift-l` or in Layout Settings. Inbox sorts agents by attention, with Settle, Snooze and Mark unread (putting an idle agent back to Done from its menu). **Settled** holds put-away agents, and **Filter by space** lists only spaces with Inbox entries or spaces already selected. Lists shows spaces and their agents.
+- **Spaces and Inbox** share a switch below the brand. Spaces opens first and counts open spaces on enabled machines. The accent bar marks your current space. A **!** and a tinted Inbox card flag work that needs you.
 - **Switching spaces** brings the destination tab bar, terminal and saved right panel into view together, including when returning from Home.
 - **Home**: putting away the agent you're looking at lands on a quiet page, not the next card. What to look at next is yours to pick. Settings (`cmd-shift-,`) can make it go on to the next card instead, or make Home a terminal or a mod of your own.
 - **One name, one set of marks**: cards, lists, tabs and pane headers name each terminal the same way, and cards, lists and tabs share one set of status marks.
@@ -25,11 +25,11 @@ I'd worked this way in T3 Code: what's running stays out of sight, what needs me
 - **Clean up** (`cmd-shift-r` / `ctrl-alt-r`, or the trash can in the sidebar footer) reclaims what's finished without leaving Inbox: **Settled** agents and **Idle shells** appear in separate folded blocks you can close individually or all at once, and each program left behind, still running where no agent is at work any more, is a card you can go to or **Stop**.
 - **New tab in…** searches open spaces by name, folder, or machine. Closed projects are not recorded.
 - **Details** (`cmd-shift-b`): locked computer/directory, Open in and global Actions, then Review: one click shows Review, its arrow picks the range. Installed T3 editors, including VSCodium and JetBrains, share one preference with Files; choosing only remembers it, and the main button opens it. Right-click the card to choose what to show.
-- **Slim tabs and framed panes**, in T3 Code's look. In Inbox, clicking the space name in the tab bar breadcrumb opens a menu with New tab and all agents, sub-agents and terminal programs in that space.
+- **Tabs and panes** stay in place when you switch sidebar modes. A single pane omits a repeated tab title. Split panes keep their names.
 - **Sub-agent menu**: a descendant count opens only the tree, in its original order. Click a row or use arrows and Enter to peek; right-click for the same agent menu as the sidebar, including Send back and Copy address. Each row has the mark an Agents row uses: idle shows elapsed time, Failed is red, and a done dot goes once you've seen it.
 - **Other machines**: their spaces grouped by machine, their Inbox cards marked. Right-click a machine heading to move it up or down, disable it, or enable it again. Disabling hides its spaces, Inbox cards and Agents panel rows without disconnecting the machine or stopping its terminals. In Lists, hover an Agents row to see its machine's name.
 - **Disconnect warning**: a machine heading warns when its agents will stop after you disconnect. Click the warning for Herdr's fix instructions; nothing privileged runs automatically.
-- **Files**: a read-only T3-style tree, the same as Review's, and one tab per file. Search keeps the tree, directory breadcrumbs keep a return trail, and the header's controls keep fixed slots across Preview/Code. Hide retains tabs; close releases them. Large trees cancel obsolete expansion work and draw only visible rows. Drag a file or folder row into a terminal to insert its path without Enter; cross-machine copies and refusals follow Herdr’s rules. Insert into terminal remains in the menu.
+- **Files, Changes and Agents** share the right panel. Open Agents and click the sort label to group by space or priority. The counts include folded rows. **Lazygit** opens a separate terminal peek in the current folder.
 - **Review** (optional): one closable tab per space, with its own range and reading position. Switching retains it; closing and re-adding starts from the default range. Drag file/folder rows into terminals or use Files' same right-click menu; deleted files only offer Copy path and cannot drag, and subgroup rows have neither action. Right-click preserves the current file and reviewed boxes.
 
 Each in detail: [the guide](docs/user/guide.md).
@@ -38,14 +38,14 @@ Each in detail: [the guide](docs/user/guide.md).
 
 Requires Herdr 0.1.16 or newer.
 
-Ask your Herdr agent to add `herdr.dev/layouts/JinJieBeWater/herdr-t3`. By hand: copy `layouts/herdr-t3.json`, `layouts/herdr-t3.svg` and every `mods/t3-*` into `~/.config/herdr-app/`, and merge `keys.json` into yours.
+For this fork, follow the [linked installation instructions](../README.md#linked-installation). They preserve the merged shortcuts, the desktop layout links and the local Lazygit mod.
 
 Only want the Inbox? It is also published alone: [herdr-t3-inbox](https://github.com/JinJieBeWater/herdr-t3-inbox).
 
 ## Quick start
 
-1. `cmd-shift-l` switches Inbox and Lists; `cmd-shift-b` opens Details.
-2. In Inbox, hover a finished card and click `✓ Settle` to put it away; new work brings it back. `cmd-shift-s` settles the agent you're looking at and goes Home.
+1. Click **Inbox** or press backtick then `i`. Use the same shortcut to return to Spaces.
+2. Hover a finished card and click **×** to close its pane. To put the current agent away and go Home, press `cmd-shift-s`.
 3. From Home, `cmd-]` opens the top card, so you can work down them one by one.
 4. Hover a card and click the clock to Snooze it until a time you pick.
 

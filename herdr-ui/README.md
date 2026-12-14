@@ -5,11 +5,16 @@ The terminal UI config lives separately in `../herdr-tui/`.
 
 ## Personal T3 layout (live)
 
-Edit `t3/` here, not `~/herdr-t3` (the earlier standalone clone). The source is vendored from JinJieBeWater/herdr-t3 `f23efd3`, with an **Agents** tab in the right panel and a **Spaces | Inbox** switch above the left sidebar. Click either label or press **backtick, then `i`** to toggle. Spaces is the default. Inbox and Spaces share the same left-aligned tab row and **+** button: switching the sidebar keeps every tab of the active space in the same position. When a remote machine is present, the Spaces list shows **LOCAL** and **REMOTE** machine headers, with each machine’s spaces indented beneath it. Click a machine header to collapse or expand its spaces. Right-click the header for **Move up**, **Move down**, or **Disable machine**. Disabling a machine hides its spaces, its Inbox cards (including search results), and its agents in the right-hand Agents panel, including pinned agents and subagents. Its heading stays in Spaces: right-click it and choose **Enable machine** to show them again. The sidebar remembers these choices; they do not disconnect machines or stop agents. Choose **Show panel → Agents** for the agent tree. It shares the same space as Files and Changes; hiding the panel does not stop any agents. In the right-hand Agents tree, live subagents start expanded. Click **Hide N** or **Show N** on the parent to toggle its tree, or click a helper’s name to open its terminal preview. The × at the right of its row asks before stopping that subagent; Cancel is selected by default. Clicking **New space** in the Inbox switches the left sidebar to Spaces so you can see the space you just created. If a machine picker opens, the sidebar waits until you choose a machine.
+Edit the [vendored T3 layout](t3/) here. It started from JinJieBeWater/herdr-t3 `f23efd3`. The older `~/herdr-t3` clone is separate.
 
-The right panel uses Herdr’s built-in **Files** and **Changes**. Select **Changes** and a changed file to read its Git diff. **Lazygit** opens a keyboard-focused Herdr terminal peek in the same working folder, on the same machine (including `mac`). Press `q` to quit and return to the previous terminal. Dismissing the peek instead leaves Lazygit running; opening it again in that folder resumes it. No T3 file tabs or custom diff colors are used.
+- **Spaces** opens first. Click **Spaces** or **Inbox**, or press backtick then `i` to switch. Tabs and **+** stay in place. An accent bar marks the current space. A **!** marks a space that needs you. A single pane skips a title already shown in its named tab.
+- **Inbox** highlights cards that need attention. Hover a finished card and click **×** to close its pane. Settle and Snooze remain available separately. **New space** switches to Spaces once you choose a machine. **New tab in…** lists only open spaces and saves no bookmarks.
+- **Agents** shares the right panel with Herdr’s **Files** and **Changes**. Open it with backtick then `g` then `a`. Click the sort label to switch between priority and space. Subagents start expanded. Use **Hide N** or **Show N**, click a name to preview the terminal, or click **×** to request a stop. Cancel is selected by default. Hiding the panel leaves agents running.
+- **Machines** appear as headings when a remote is present. Click a heading to fold its spaces. Right-click to move it up or down, disable it, or enable it again. Disabling hides that machine’s spaces, cards, search results and agents, including pins and subagents. Its heading remains available. Herdr remembers the choice and keeps the connection and processes running.
+- **Changes** shows a selected file’s Git diff. **Lazygit** opens a keyboard-focused terminal peek in the same folder on the same machine, including `mac`. Press `q` to quit and return. A close shortcut dismisses the peek and leaves Lazygit ready to resume in that folder.
+- The bottom-left gear opens **Herdr Settings** beside **Clean up**. Open T3 settings with `cmd-shift-,`.
 
-Hover a finished agent card in Inbox and use **Close** (×) to close that agent's pane instead of moving its card to Settled. Snooze, the separate Settle menu/shortcut, and Clean up remain available. The bottom-left gear opens **Herdr Settings** for updates, machines, and other app preferences. **Clean up** stays beside it; the separate **T3 Settings** button is hidden. **New tab in…** lists open spaces only; this layout does not bookmark project folders when you use them.
+### Linked installation
 
 On this machine `~/.config/herdr-app/keys.json` points to `herdr-ui/keys.json` (personal and T3 bindings merged); `layouts/herdr-t3.{json,svg}` point into `t3/layouts/`. Installed T3 mod files are **hard links** into `t3/mods/` because Herdr does not reliably load mod-local SVGs through symlinks. Edits in place share an inode. After a Git checkout, atomic save or new file, refresh the mod links from `~/dotfiles/herdr-ui` (same filesystem required):
 
@@ -53,6 +58,7 @@ Press backtick, release, then:
 | `Shift+E` | Toggle right panel in T3 |
 | `c` | New tab |
 | `,` / `.` | Previous / next tab |
+| `i` | Switch between Spaces and Inbox in T3 |
 | `1` / `2` | Show Spaces / Inbox in T3 (also opens a hidden left sidebar) |
 | `[` / `]` | Previous / next Inbox entry while Inbox is selected in T3; otherwise previous / next space |
 | `t` | New space |

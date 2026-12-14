@@ -66,9 +66,9 @@ export function projectMark(mod, s, size, t, ps, follow) {
   if (!text) return h_flex().size(size).flex_none().items_center().justify_center()
     .child(svg(`${mod}/icons/folder.svg`).size(size).text_color(t.dim));
   const color = monogramColor(s.name, isDark(t));
-  // As T3's ProjectMonogram.
+  // A single initial can use the micro label size, even inside a 16px tile.
   return h_flex().size(size).flex_none().rounded(size / 4).bg(alpha(color, "24")).items_center().justify_center()
-    .font_family(fontOf(ps)).font_bold().text_size(size * 8.25 / 16).text_color(color)
+    .font_family(fontOf(ps)).font_bold().text_size(size * 11 / 16).text_color(color)
     .child(text);
 }
 

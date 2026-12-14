@@ -38,26 +38,22 @@ export default class WorkspaceChrome extends View {
   async close() { stopsEnd(this); if (props()?.part === "surface-menu") setShared(SURFACE_CLOSED, Date.now()); }
 
   init(_props, cx) {
-    // The panel head's tab widths, by id, and where its strip is scrolled (scroll-strip.js).
-    this.surfaceWidths = {}; this.surfaceStrip = {};
-    // The brand's name width, unzoomed, written by brand() (brand.js) once drawn.
-    this.brandNameW = 0;
-    // The footer Undo notice's available width and measured text widths (unzoomed logical px).
-    this.noticeW = null; this.noticeSummaryW = {}; this.noticeUndoW = {};
-    if (props()?.view === "settings") return initSettings(this, cx);
+    const { view, part, footer } = props() ?? {};
+    if (view === "settings") return initSettings(this, cx);
     stopsInit(this, cx);
-    if (props()?.part?.startsWith("surface-")) {
+    if (part?.startsWith("surface-")) {
       this.surfaceKeys = cx.focus_handle(); this.surfaceAt = propsLit(); this.reviewReason = "";
-      // A popup takes the keyboard; the panel's docked empty page doesn't take it from the terminal.
-      if (props()?.part !== "surface-empty") this.surfaceKeys.focus();
-      // Only where Review is offered: whether it can read where the tab works (panel.js reviewRepo), again as that moves (render).
-      if (props()?.part !== "surface-context") this.probeReview(cx);
-    }
-    // The panel's cmd-t (keys.json mod:t3-files and mod:review): + 's menu, under +. Only the head's copy listens.
-    if (props()?.part === "panel") cx.spawn(async () => { for (;;) if (await nextCommand() === "surface-menu") this.openSurfaceMenu(null); });
-    if (!props()?.footer && !props()?.part) {
+      if (part !== "surface-empty") this.surfaceKeys.focus();
+      if (part !== "surface-context") this.probeReview(cx);
+    } else if (part === "panel") {
+      this.surfaceWidths = {}; this.surfaceStrip = {};
+      cx.spawn(async () => { for (;;) if (await nextCommand() === "surface-menu") this.openSurfaceMenu(null); });
+    } else if (footer) {
+      this.noticeW = null; this.noticeSummaryW = {}; this.noticeUndoW = {};
+    } else if (!part) {
+      this.brandNameW = 0;
+      if (window()?.platform !== "macos") return;
       this.alignLayout(cx);
-      // The brand copy stays alive with the sidebar hidden; no redraw is needed until a zoom or the name's width changes the file.
       cx.timer.every(250, cx => this.alignLayout(cx));
     }
   }
@@ -114,27 +110,20 @@ export default class WorkspaceChrome extends View {
   }
 
   render(cx) {
-    if (props()?.view === "settings") return settingsView(this);
+    const { view, part, footer } = props() ?? {};
+    if (view === "settings") return settingsView(this);
     const t = theme();
-    // Herdr draws again when a terminal's folder or the focus moves: that's when where the tab works can change.
-    if (props()?.part?.startsWith("surface-") && props().part !== "surface-context") this.probeReview(cx);
-    if (props()?.part?.startsWith("surface-")) return this.surfaceView(t);
-    if (props()?.part === "stock-panel") return this.panelHead(t, true);
-    if (props()?.part === "panel") return this.panelHead(t);
-    if (props()?.part === "sidebar-modes") {
-      const active = sidebarParts(layout()).stack?.active;
-      const tab = (id, label) => {
-        const select = () => run("layout.select", { stack: "sidebar-lists", child: id });
-        return stop(this, t, id, h_flex().id(id).flex_1().h(24).justify_center().items_center()
-          .rounded(5).text_size(12).role("button").accessibility_label(`Show ${label}`)
-          .text_color(id === active ? t.foreground : t.dim)
-          .when(id === active, el => el.bg(alpha(t.accent, "28")))
-          .hover(el => el.bg(alpha(t.accent, "38"))).on_click(select).child(label), 5, { enter: select });
-      };
-      return focusRoot(this, h_flex().size_full().bg(t.chrome).px(8).gap(4).items_center()
-        .child(tab("lists", "Spaces")).child(tab("inbox", "Inbox")));
+    if (part?.startsWith("surface-")) {
+      if (part !== "surface-context") this.probeReview(cx);
+      return this.surfaceView(t);
     }
-    if (props()?.footer) {
+    if (part === "panel" || part === "stock-panel") return this.panelHead(t, part === "stock-panel");
+    if (part === "sidebar-modes") {
+      const active = sidebarParts(layout()).stack?.active;
+      return focusRoot(this, h_flex().size_full().bg(t.chrome).px(8).items_center()
+        .child(this.switcher(t, "sidebar-lists", active, [["lists", "Spaces", "layout-list"], ["inbox", "Inbox", "inbox"]])));
+    }
+    if (footer) {
       // As T3's footer: a row of 32px icon buttons, and at its end, once Herdr has downloaded an update, its restart.
       const ready = updates().app.ready;
       // T3's undo notice (t3-inbox.notice), in this row's free space so it covers nothing; Undo is inert while it fades. One older than
@@ -192,9 +181,6 @@ export default class WorkspaceChrome extends View {
           .role("button").accessibility_label(`Restart into Herdr ${ready}`)
           .on_click(() => run("app.update")).child("Update"), 16))))));
     }
-    // As T3's: past the macOS window buttons (layout traffic_lights) the sidebar's toggle, where it stays with the sidebar hidden
-    // (t3-tabs draws it there then, sidebar.js toggleLeft), then BRAND_GAP on Herdr's tile and name, then a place to drag the window. Which
-    // mode the sidebar shows is a setting (settings.js) and ⌘⇧L, not a button here.
     const w = window(), zoom = settings().zoom || 1, left = toggleLeft(w, layout(), zoom);
     // One look always, as T3's (brand.js): a click goes Home. The name gets what's left past the inset, the right padding, the toggle,
     // BRAND_GAP and the rest of the button; short of room it gives way whole, never the tile or the toggle.
@@ -282,12 +268,31 @@ export default class WorkspaceChrome extends View {
         .child(button("surface-next", "chevron-right", "Scroll tabs right", () => stripPage(strip, 1, room), { size: "xs", disabled: !ends.next }))));
   }
 
+  switcher(t, stack, active, tabs) {
+    const side = stack === "sidebar-lists";
+    return h_flex().p(2).h(28).rounded(8).bg(alpha(t.foreground, "0a"))
+      .when(side, el => el.flex_1()).children(tabs.map(([child, label, icon]) => {
+        const id = side ? child : `stock-${child}`, on = child === active;
+        const select = () => run("layout.select", { stack, child });
+        return stop(this, t, id, h_flex().id(id).h(24).px(8).gap(6).items_center().justify_center().rounded(6)
+          .text_size(12).font_medium().text_color(on ? t.foreground : t.muted)
+          .role("tab").aria_selected(on).accessibility_label(label)
+          .when(side, el => el.flex_1())
+          .when(on, el => el.bg(alpha(t.foreground, "1f")))
+          .when(!on, el => el.hover(s => s.bg(alpha(t.foreground, "0a")).text_color(t.foreground)))
+          .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(select)
+          .when(Boolean(icon), el => el.child(svg(`mods/t3-chrome/icons/${icon}.svg`).size(14).text_color(on ? t.accent : t.muted)))
+          .child(label), 6, { enter: select });
+      }));
+  }
+
   stockStrip(t, s) {
-    const entry = (id, text, act) => stop(this, t, id, drawButton(t, id, { text, act, on: id === `stock-${s.page}` })
-      .on_mouse_down("left", (_e, cx) => cx.stop_propagation()), radiusOf("xs"), { enter: act });
-    return h_flex().flex_1().min_w(0).items_center().gap(4)
-      .children(s.pages.filter(id => PAGES[id]).map(id => entry(`stock-${id}`, PAGES[id][0], () => run("layout.select", { stack: "panel-body", child: id }))))
-      .child(entry("stock-lazygit", "Lazygit", () => run("mod.open", { name: "tama-lazygit" })));
+    const pages = s.pages.filter(id => PAGES[id]).map(id => [id, PAGES[id][0]]);
+    const open = () => run("mod.open", { name: "tama-lazygit" });
+    return h_flex().flex_1().min_w(0).items_center().gap(8)
+      .child(this.switcher(t, "panel-body", s.page, pages))
+      .child(stop(this, t, "stock-lazygit", drawButton(t, "stock-lazygit", { text: "Lazygit", act: open, color: t.muted })
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation()), radiusOf("xs"), { enter: open }));
   }
 
   panelHead(t, stock = false) {

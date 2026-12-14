@@ -35,6 +35,28 @@ function inboxVisible({ rail, stack } = sidebarParts(layout()), active = window(
   return active !== false && !rail?.hidden && !stack?.hidden && stack?.active !== "lists";
 }
 
+// Standalone Inbox shows just the first mod in an agentless tab. Home never gets a card.
+function withModCards(runs, ps, sp, focus, withHome) {
+  const byTab = new Map();
+  for (const p of ps) {
+    const program = p.mod && programOf(p);
+    if (!program?.inbox || (!withHome && byTab.has(p.tab))) continue;
+    if (!byTab.has(p.tab)) byTab.set(p.tab, []);
+    byTab.get(p.tab).push({ ...p, address: `pane:${p.pane}`, focused: p.pane === focus?.pane,
+      status: modStatus(p) ?? "idle", program: { name: p.title, ...program } });
+  }
+  if (!byTab.size) return runs;
+  if (!withHome) for (const a of runs) byTab.delete(a.tab);
+  const home = shared(KEY.home), observed = [...runs];
+  for (const s of sp) {
+    if (s.id === home) continue;
+    for (const c of s.tabs) {
+      for (const card of byTab.get(c.id) ?? []) observed.push({ ...card, space: s.id, space_name: s.name });
+    }
+  }
+  return observed;
+}
+
 export default class Inbox extends View {
   async close() {
     this.worktrees?.close();
@@ -272,22 +294,14 @@ export default class Inbox extends View {
   compute(cx, publish = true, parts = sidebarParts(layout())) {
     const now = Date.now();
     const runs = agents(), all = terminals(), ps = panes(), sp = spaces(), f = focused();
-    // `pane:<id>` is a mod card's address, in t3-inbox.rows too. Docked alone, keep the original one-card-per-agentless-tab rule.
-    // Home's mod is no one's work, whatever it reports (docs/adr/0005).
-    const homeSpace = shared(KEY.home), withHome = props()?.home, modPanes = new Map();
-    for (const p of ps) if (p.mod) { const xs = modPanes.get(p.tab); if (xs) xs.push(p); else modPanes.set(p.tab, [p]); }
-    const observed = [...runs, ...sp.filter((s) => s.id !== homeSpace).flatMap((s) => s.tabs.flatMap((c) => {
-      const cards = (modPanes.get(c.id) ?? []).filter((x) => programOf(x)?.inbox);
-      return (withHome ? cards : runs.some(a => a.tab === c.id) ? [] : cards.slice(0, 1)).map(p => ({ ...p,
-        address: `pane:${p.pane}`, status: modStatus(p) ?? "idle", focused: p.pane === f?.pane,
-        space: s.id, space_name: s.name, program: { name: p.title, ...programOf(p) } }));
-    }))];
+    const withHome = props()?.home, observed = withModCards(runs, ps, sp, f, withHome);
     const term = terminalByAddress(all), facts = inboxFacts(term, ps, sp);
     const disabled = new Set(machinePrefs().disabled);
     const machineEnabled = (a) => !disabled.size || !disabled.has(facts(a).machine);
     // Keep tracking live cards and their labels; machine visibility only changes what Inbox shows.
     const every = disabled.size ? observed.filter(machineEnabled) : observed;
-    const current = inboxInView(observed, all, f);
+    const listed = new Map(observed.map(a => [a.address, a.status]));
+    const current = inboxInView(observed, term, listed, f);
     const inView = disabled.size && !every.some(a => a.address === current) ? null : current;
     let scope = this.scope.filter(id => sp.some(s => s.id === id && !disabled.has(s.machine ?? null)));
     // As T3's route reveal: an agent brought into view from elsewhere (a key, the picker, its pane) that the space
@@ -315,7 +329,7 @@ export default class Inbox extends View {
     for (const [key, of] of Object.entries(this.pending)) {
       for (const [k, v] of Object.entries(of)) if (!term.has(k) || (!this.writing[`${key} ${k}`]?.unsure && (term.get(k).labels?.[key] ?? "") === v)) delete of[k];
     }
-    const fields = inboxFields({ every: observed, all, term, pending: this.pending, changed: this.changed, now, inView });
+    const fields = inboxFields({ every: observed, all, term, listed, pending: this.pending, changed: this.changed, now, inView });
     const { viewing, settledAt, kids, state, running, napUntil, hidden, since, working, begun } = fields;
     // New work brings a settled agent back (tree.js). Hidden ones too.
     for (const a of observed) {
@@ -361,7 +375,7 @@ export default class Inbox extends View {
     }
     if (publish) this.publishRows(inboxMode, [...pinned, ...out, ...busyRows], [...napRows, ...rows], inView,
       [...pinned, ...out, ...work, ...nap, ...put]);
-    return { now, all, ps, sp, f, every, inView, inboxMode, scope, term, pins, wake, facts, machineEnabled,
+    return { now, all, ps, sp, f, runs, every, inView, inboxMode, scope, term, pins, wake, facts, machineEnabled,
       allDisabled: observed.length > 0 && !every.length, ...fields, ...sections };
   }
 

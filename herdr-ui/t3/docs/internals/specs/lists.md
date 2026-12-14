@@ -4,11 +4,12 @@ Geometry, constants and edge rules of Lists (`t3-spaces`, `t3-agents`). The [REC
 
 ## Headings
 
-Spaces and Agents share the column equally, each at least 90px. Each heading is 32px, aligned with the Inbox's top row, with touching 28px buttons (16px icons).
+The personal layout puts Spaces on the left and Agents in the right panel. Both headings are 32px tall with 28px controls. The open space count excludes Home and disabled machines. Agents counts top-level rows, including those in folded groups. The sort label and chevron form a single button.
 
 ## Spaces
 
-- The list starts 4px below its heading. Rows are 32px, 1 apart (T3 puts 8 between folders; see t3-tokens「有意不同」), padding 8, gap 10: a 16px space mark and the medium name.
+- Below the 4px gap, rows are 32px high and 1px apart, with 8px padding and a 10px gap. Names take the space beside the 16px mark, capped at 150px only when Git details need room. The active space gets a 3px accent bar. Only blocked spaces get a status mark, a 14px `!`.
+- While Spaces stays hidden, poll for machine changes and visibility without copying the space or pane lists. Refresh repository facts on return.
 - With more than one machine, group by machine; an empty machine gets a `New space here` row. Right-click any heading (including a sleeping machine) to move it one slot up or down or disable/enable it. Disabled headings keep their slot, show `Disabled` instead of controls and skip repository polling. The last disabled local heading remains available even if every remote disappears. Enabled machines retain New space here when connected and Connect when rebuilt.
 - Connect keeps its machine-specific accessibility label; no tooltip repeats the row's machine name. A rebuilt machine's Connect runs `hc machine rm`, then `hc machine add`.
 - When `hc machine ls --json` reports `keeps_running_after_logout === false`, the machine heading keeps its connection dot and adds a `blocked` circle-alert after it: a 20px micro row button with a 12px icon, using `trigger()` and its tooltip/focus handling. Its label says agents stop when you disconnect and offers the fix. Clicking opens the shipped `machine-add` dialog (width 560), never runs `sudo`, and never folds the heading. The modal covers the button, so the trigger keeps no popup-open stamp. True or a missing field shows nothing; the report needs remote herdr-core 0.1.21+. The next machine refresh removes the warning after repair.
@@ -28,7 +29,7 @@ Spaces and Agents share the column equally, each at least 90px. Each heading is 
 ## Agents
 
 - Rows 36px, radius 6, 1 apart, padding 8, gap 10, a 16px program slot.
-- The viewed and attention-needing agents stand out; others recede until hovered, working ones at 70%.
+- Viewed, blocked and unread agents use the foreground. Working rows use muted text at full opacity.
 - Before the status, time in state (`<1m`, `5m`, `3h`, `2d`, 12px). Hover cross-fades it to a pin control over 150ms.
 - No inline machine mark: the hover details card carries it.
 - With no space header above the row (sorted by priority, or pinned), the space's name follows the agent's, dim 12px, only where it fits whole; short of room it isn't drawn and the name takes the width.
@@ -36,16 +37,16 @@ Spaces and Agents share the column equally, each at least 90px. Each heading is 
 ### Sorting and groups
 
 - Sort by space or by priority. Both sorts omit agents and sub-agents on disabled machines, including pinned agents, without changing their pins. Collapsing a machine in Spaces does not filter Agents.
-- Priority headers use the Inbox shelves' 32px form. Space headers use T3's project-folder form: 8 above, a 16px mark, the medium name, and a right-click space menu.
+- Priority headers use the Inbox shelves’ 32px height and count badges. Needs you uses foreground text with a blocked tint behind the count. Space headers have 8px above, a 16px mark, the medium name and a right-click menu.
 - A closed group shows its hidden count and urgency mark, and keeps the viewed row outside the fold.
 - Each draw or one-second tick observes the current agents, terminals and pins (`observe`): it updates history and drops fold choices and pins for ended agents on machines it has heard from. With Lists selected or Agents docked alone, shown or hidden, it then groups, and the same group member order feeds both `setAgentOrder` and `t3-agents.rows`. Behind the Inbox the tick stops after observing: nothing is sorted, grouped or published.
-- Next and Previous include members of closed groups. A sub-agent without a top-level row is represented by its listed ancestor. If focus reports a terminal but no agent, use that terminal to find its ancestor.
+- Next and Previous include members of closed groups. A hidden sub-agent maps to its nearest listed ancestor. A focused terminal takes precedence over the host’s fallback agent. A mod pane can only select an agent in its own tab.
 - The sort menu hangs right-aligned 4px below its button, fades in over 150ms, 28px rows; the same button closes it.
 - Motion is the Inbox's ([inbox](inbox.md#motion)) for sorting and folding; fold chevrons cross-fade their direction.
 
 ### Sub-agents
 
-- A parent's fold chevron comes before the time. Folded by default, with a dim hidden count in a badge 20 high and at least 20 wide.
+- Sub-agents start expanded. A 24px Hide N or Show N button precedes the time. The parent icon toggles the same fold.
 - A first-level sub-agent's row is 28 in, each level below 20 further. Status marks sit in a 20px column on every row.
 - Tree lines are 1.5 wide and run down the parent icon's centre, 15.25 from the row's edge (a level down, 35.25). A middle child's line runs on; a last child's turns in: 9.75 long, 6 radius, ending 4 before the child's icon. Worktrees under a checkout use the same lines, their icon 20 in, level with a sub-agent's.
 - Blocked or errored sub-agents still show one step in while folded.

@@ -1,4 +1,4 @@
-import { descendants, kidStatus, ownStatus, subAgents, treeStatus } from "./tree.js";
+import { agentTarget, descendants, kidStatus, listedAncestor, ownStatus, subAgents, treeStatus } from "./tree.js";
 
 // The settled tail opens on this many, then grows by MORE.
 export const FIRST = 10, MORE = 25;
@@ -60,27 +60,16 @@ export function trackInboxRows(previous, list, all, now) {
   return { changes, waits, dirty };
 }
 
-export function inboxInView(every, all, f) {
-  // The row in view: the focused agent's, or for a sub-agent with no row of its own (shown in a block, a peek), its
-  // nearest listed ancestor's, as T3's resolveSidebarRowThreadId lights the parent of an open sub-agent.
+export function inboxInView(every, term, listed, f) {
   const card = every.find((a) => a.mod && a.pane === f?.pane);
   if (card) return card.address;
   const own = every.find((a) => a.focused);
   if (own) return own.address;
-  const byAddress = new Map(all.map((k) => [k.address, k])), seen = new Set();
-  // A mod pane has no agent of its own: it stands for the one beside it in its tab, if any. Herdr's agent is the
-  // chosen one, else the first of all, so it counts only there, or for an agent block, which has no pane.
-  if (f?.pane && !f.terminal) {
-    const here = every.filter((a) => a.tab === f.tab);
-    return (here.find((a) => a.address === f.agent) ?? here[0])?.address ?? null;
-  }
-  let k = byAddress.get(f?.pane ? f.terminal : f?.agent ?? f?.terminal);
-  while (k && !every.some((a) => a.address === k.address) && !seen.has(k.address)) { seen.add(k.address); k = byAddress.get(k.parent); }
-  return k && every.some((a) => a.address === k.address) ? k.address : null;
+  return listedAncestor(agentTarget(f, every), term, listed);
 }
 
 // All fields read the same snapshot; labels, focus and run records stay live for handlers drawn from it.
-export function inboxFields({ every, all, term, pending, changed, now, inView }) {
+export function inboxFields({ every, all, term, listed, pending, changed, now, inView }) {
   // Read live on the agent itself, so a key or click right after focus moves goes by where it is now.
   const cardInView = every.some(a => a.mod && a.address === inView);
   const stoodIn = inView !== null && !every.some(a => a.focused);
@@ -89,8 +78,7 @@ export function inboxFields({ every, all, term, pending, changed, now, inView })
     const v = pending.settled[a.address] ?? term.get(a.address)?.labels?.settled;
     return v ? v.split(":").map(Number) : null;
   };
-  const listed = new Map(every.map((a) => [a.address, a.status]));
-  const under = subAgents(every, all), kids = new Map(every.map((a) => [a.address, under(a.address)]));
+  const under = subAgents(every, all, listed), kids = new Map(every.map((a) => [a.address, under(a.address)]));
   // It, or anything under it, is working or needs the person.
   const busy = (a) => BUSY.has(ownStatus(a.status, a.address, all)) || kids.get(a.address).some((s) => BUSY.has(s));
   // It with what's under it (tree.js).

@@ -103,6 +103,18 @@ pane.zoomed = false; sidebar.children[0].active = "lists";
 
 // The agent's name, then its folder; no address, which the right-click menu copies.
 assert.deepEqual(texts(header.render()), ["Release", "~/project"]);
+{
+  const all = env.panes;
+  env.panes = () => [pane];
+  const lone = load(...parts);
+  assert.deepEqual(texts(lone.render()), ["~/project"], "a lone pane needn't repeat the tab's title");
+  tab.named = false;
+  pane.title = "Publish build";
+  assert.deepEqual(texts(lone.render()), ["Publish build", "~/project"], "an independent terminal title survives");
+  pane.title = "pi";
+  tab.named = true;
+  env.panes = all;
+}
 // A name that is only the program's goes when its icon says it.
 tab.named = false; pane.program = { ...program, icon: "pi.svg", tint: true };
 assert.deepEqual(texts(header.render()), ["~/project"]);

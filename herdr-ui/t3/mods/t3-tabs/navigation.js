@@ -1,6 +1,6 @@
 import { checking, exec, spaces, panes, agents, terminals, machines, run, openOverlay, closeOverlay, focused, hc, notify, layout, shared, setShared, home, window } from "herdr";
 import { namer, programOf, isSubAgent } from "./name.js";
-import { descendants, ownStatus, stillSettled, subAgents, terminalByAddress, treeStatus } from "./tree.js";
+import { agentTarget, descendants, listedAncestor, ownStatus, stillSettled, subAgents, terminalByAddress, treeStatus } from "./tree.js";
 import { focusAgent, focusPane } from "./zoom.js";
 import { sidebarParts } from "./sidebar.js";
 import { agentStep } from "./agent-step.js";
@@ -435,8 +435,7 @@ export function navigation(beforeAsk = (_cx) => {}, core = { checking: () => che
   // Where the person has been, once a frame, by what the app reports: each space's tabs, latest shown first. The one memory
   // the bar keeps; which agent it holds and where a close lands both read from it, so they can't disagree.
   // shortcut: it's gone after a restart, so Herdr's pick stands until a tab has been shown; upgrade if that matters.
-  function advance() {
-    const all = spaces(), ps = panes(), every = agents();
+  function advance({ spaces: all = spaces(), panes: ps = panes(), agents: every = agents(), terminals: terms = terminals() } = {}) {
     knowHome(all);
     // An agent started in Home (in its shell) makes that space an ordinary one, named for its folder, where it is: nothing
     // moves, so nothing flickers. Going Home next makes a new Home (docs/adr/0005).
@@ -470,7 +469,6 @@ export function navigation(beforeAsk = (_cx) => {}, core = { checking: () => che
     wasHome = isHome;
     // For the closes this mod doesn't make, which leave() can't go ahead of: the tab's menu, the program ending. Herdr has
     // already picked the neighbour, and it may have been shown.
-    const terms = terminals();
     const byAddress = terminalByAddress(terms);
     const byAgent = new Map(every.map(a => [a.address, a]));
     if (was && !alive(was.tab) && !isHome) {
@@ -485,7 +483,7 @@ export function navigation(beforeAsk = (_cx) => {}, core = { checking: () => che
         if (before) owed.set(a.address, { ...before, until: Date.now() + 3000 });
       }
     }
-    const viewing = inViewAgent(terms, every, ps, byAddress, byAgent);
+    const viewing = inViewAgent(every, ps, byAddress, byAgent);
     zoomFollows(every, ps);
     payBack(tab, isHome, terms, every, ps, byAddress, byAgent);
     endSnoozes(terms, every, viewing, byAddress, byAgent);
@@ -501,7 +499,7 @@ export function navigation(beforeAsk = (_cx) => {}, core = { checking: () => che
     const looked = !going && byAgent.get(viewing);
     if (looked && !isHome) { lastIn[looked.tab] = looked.address; fresh.delete(looked.space); }
     for (const id of Object.keys(lastIn)) if (!alive(id)) delete lastIn[id];
-    return { spaces: all, panes: ps, space, every, all: terms, looked, home: isHome };
+    return { spaces: all, panes: ps, space, every, all: terms, looked, home: isHome, byAddress, byAgent };
   }
 
   // For what focuses a pane without zoom.js going first, Herdr's own: a toast, hc, the palette, its keys. Its focus moved and the
@@ -566,43 +564,32 @@ export function navigation(beforeAsk = (_cx) => {}, core = { checking: () => che
     }
   }
 
-  // The agent in view, as the Inbox's row in view (t3-inbox/row-model.js inboxInView): the focused one; else a sub-agent with
-  // no row of its own (a block, a peek) stands for its nearest agent; a mod pane for the agent beside it, unless it has a card.
-  function inViewAgent(terms, every, ps, byAddress = new Map(terms.map(k => [k.address, k])), byAgent = new Map(every.map(a => [a.address, a]))) {
+  function inViewAgent(every, ps, byAddress, byAgent) {
     const own = every.find(a => a.focused);
     if (own) return own.address;
     const f = focused();
     if (f?.pane && !f.terminal) {
       const p = ps.find(p => p.pane === f.pane);
       if (p?.mod && programOf(p)?.inbox) return null;
-      const here = every.filter(a => a.tab === f.tab);
-      return (here.find(a => a.address === f.agent) ?? here[0])?.address ?? null;
     }
-    const seen = new Set();
-    let k = byAddress.get(f?.pane ? f.terminal : f?.agent ?? f?.terminal);
-    while (k && !byAgent.has(k.address) && !seen.has(k.address)) { seen.add(k.address); k = byAddress.get(k.parent); }
-    return k && byAgent.has(k.address) ? k.address : null;
+    return listedAncestor(agentTarget(f, every), byAddress, byAgent);
   }
 
   // Who the Inbox's bar is about: the agent in view, the card the Inbox lights. With none (a program has the focus), the one last
   // looked at in the tab holding the work: the shown tab, else, in a tool's tab, the one last shown here with an agent. After
   // something new was started (fresh), a tab with no agent holds none. A tab's heads are its agents whose parent isn't in it.
-  function work({ space, every, all, looked, home }) {
-    if (!space || home) return null;
-    const byAddress = new Map(all.map(k => [k.address, k]));
-    const listed = new Map(every.map(a => [a.address, a]));
+  function work({ space, every, all, looked, byAddress, byAgent }, shownTab) {
     // The nearest live agent above, through what isn't listed (a shell between them).
     const above = (address) => {
       const seen = new Set();
       let k = byAddress.get(byAddress.get(address)?.parent);
       while (k?.state === "live" && !seen.has(k.address)) {
-        if (listed.has(k.address)) return listed.get(k.address);
+        if (byAgent.has(k.address)) return byAgent.get(k.address);
         seen.add(k.address);
         k = byAddress.get(k.parent);
       }
       return null;
     };
-    const shownTab = going?.tab ?? space.tabs.find(c => c.active)?.id;
     // Until a close's target shows, the focus is on Herdr's pick, not on anyone the person went to.
     const current = looked && space.tabs.some(c => c.id === looked.tab) ? looked : null;
     const tab = current?.tab ?? (fresh.has(space.id) ? [shownTab] : [shownTab, ...(trail[space.id] ?? [])]).find(id => every.some(a => a.tab === id));
@@ -619,9 +606,7 @@ export function navigation(beforeAsk = (_cx) => {}, core = { checking: () => che
   // With the Inbox showing, cards lead to the agents, so the bar holds what's around the work in view: the agent, its
   // sub-agents' tabs, then the tabs with no agent in their own order. Home has no tabs to show.
   function visibleTabs(w) {
-    if (!w) return [];
     const { space, every, all, top } = w;
-    if (!inboxShown()) return space.tabs;
     // No agent in view, no family: descendants() of nothing would be every top-level agent.
     const family = new Set(top ? [top, ...descendants(all, top).map(k => k.address)] : []);
     const lead = space.tabs.find(c => c.id === every.find(a => a.address === top)?.tab);
@@ -632,7 +617,7 @@ export function navigation(beforeAsk = (_cx) => {}, core = { checking: () => che
   // The Inbox's bar as it draws: who's in view (docs/internals/specs/tab-bar.md), then its family's other tabs and the
   // space's programs. The tab in view and the parent's are in the breadcrumb, so not again among them.
   function context(w, tabs) {
-    if (!w || !inboxShown()) return null;
+    if (!w) return null;
     const { space, every, tab, shownTab, heads, head, viewed, held, parent } = w;
     const skip = new Set([tab, parent?.tab]);
     const others = tabs.filter(c => !skip.has(c.id));
@@ -643,16 +628,20 @@ export function navigation(beforeAsk = (_cx) => {}, core = { checking: () => che
     };
   }
 
-  function tabOrder(spaceTabs) {
-    const observation = advance(), w = work(observation);
-    return { w, tabs: spaceTabs ? w?.space.tabs ?? [] : visibleTabs(w), home: observation.home };
+  function tabOrder(spaceTabs, snapshot) {
+    const observation = advance(snapshot), { space, home } = observation;
+    const shownTab = going?.tab ?? space?.tabs.find(c => c.active)?.id;
+    if (!space || home) return { tabs: [], home, shownTab };
+    if (spaceTabs || !inboxShown()) return { tabs: space.tabs, home, shownTab };
+    const w = work(observation, shownTab);
+    return { w, tabs: visibleTabs(w), home, shownTab };
   }
 
   // The next or previous tab the bar shows, going around.
   function walkTabs(by, spaceTabs) {
-    const { w, tabs: list } = tabOrder(spaceTabs);
+    const { shownTab, tabs: list } = tabOrder(spaceTabs);
     if (!list.length) return;
-    run("tab.select", { id: list[(list.findIndex(c => c.id === w.shownTab) + by + list.length) % list.length].id });
+    run("tab.select", { id: list[(list.findIndex(c => c.id === shownTab) + by + list.length) % list.length].id });
   }
 
   // arrive(space): set by the keys block; prepares the destination's work frame, tab row and panel before selecting it.
@@ -743,9 +732,9 @@ export function navigation(beforeAsk = (_cx) => {}, core = { checking: () => che
       else if (command === "tab-next") walkTabs(1, spaceTabs);
       else if (command === "tab-prev") walkTabs(-1, spaceTabs);
     },
-    frame(spaceTabs = false) {
-      const { w, tabs, home } = tabOrder(spaceTabs);
-      return { tabs, atHome: home, context: spaceTabs ? null : context(w, tabs) };
+    frame(spaceTabs = false, snapshot = undefined) {
+      const { w, tabs, home } = tabOrder(spaceTabs, snapshot);
+      return { tabs, atHome: home, context: context(w, tabs) };
     },
   };
   return api;

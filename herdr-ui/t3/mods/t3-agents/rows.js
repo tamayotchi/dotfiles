@@ -4,7 +4,7 @@ import { h_flex, Popup } from "gpui-base";
 import { run, openOverlay } from "herdr";
 import { namer } from "./name.js";
 import { focusAgent } from "./zoom.js";
-import { kidStatus, kidTree } from "./tree.js";
+import { kidStatus } from "./tree.js";
 import { statusMark, STATUS_WORD } from "./status-mark.js";
 import { projectMark } from "./project.js";
 import { glow, hoverKept, tip, tipMark } from "./tip.js";
@@ -63,7 +63,7 @@ function agentSubRow(view, t, s, st, shown, ghost = false) {
       .when(Boolean(pic), el => el.child(pic)))
     .child(h_flex().flex_1().min_w(0).overflow_hidden()
       .child(div().min_w(0).truncate().when(on, (el) => el.font_medium()).text_color(on || over ? t.foreground : t.muted).child(name)))
-    .child(agentStatus(view, t, { status: st }, "", ghost ? undefined : `sub-status-${k.address}`));
+    .child(agentStatus(view, t, st, "", ghost ? undefined : `sub-status-${k.address}`));
   if (ghost) return base;
   const closeId = `sub-close-${k.address}`, closeLabel = `Close subagent: ${name}`;
   const close = ghostButton(view, t, closeId, { size: "micro", icon: "mods/t3-agents/icons/x.svg", label: closeLabel,
@@ -86,20 +86,20 @@ function agentSubRow(view, t, s, st, shown, ghost = false) {
     .on_click(() => run("terminal.peek", { terminal: k.address })), 6);
 }
 
-export function agentStatus(view, t, a, note = "", id) {
+function agentStatus(view, t, status, note = "", id) {
   // Idle: a ring. Every mark is 12 wide, as T3's one-line row, flush right, so the column ends where Spaces' git info does.
-  const mark = statusMark("mods/t3-agents", t, a.status) ?? div().size(6).flex_none().rounded_full()
-    .when(a.status === "idle", (el) => el.border(1.5).border_color(t.idle ?? t.dim));
-  const label = (STATUS_WORD[a.status] ?? "Unknown") + note;
+  const mark = statusMark("mods/t3-agents", t, status) ?? div().size(6).flex_none().rounded_full()
+    .when(status === "idle", (el) => el.border(1.5).border_color(t.idle ?? t.dim));
+  const label = (STATUS_WORD[status] ?? "Unknown") + note;
   const el = h_flex().size(20).flex_none().items_center().justify_end()
     .role("status").accessibility_label(label).child(h_flex().w(12).flex_none().justify_center().child(mark));
   return id ? tipMark(view, t, `${id}-mark`, label, el.id(id)) : el;
 }
 
-export function agentEntries(view, t, { list, all, shown, ps, sp, now, byPriority, facts, listed, groups }) {
+export function agentEntries(view, t, { list, all, every, shown, sp, now, byPriority, facts, listed, groups }, ps) {
   const viewing = (a) => facts.get(a.address).viewed;
   const withKids = (a) => {
-    const subs = kidTree(all, a.address);
+    const { subs } = facts.get(a.address);
     const r = { key: a.address, h: ROW + STACK, el: () => row(a, subs), ghost: () => row(a, subs, true) };
     // A sub-agent with no pane of its own isn't in agents(): it's placed by the agent it hangs from, and has no branch to name, as its folder may be another worktree.
     const sub = (s) => {
@@ -130,16 +130,15 @@ export function agentEntries(view, t, { list, all, shown, ps, sp, now, byPriorit
   };
 
   // A row's detail is what the agent is on, as the inbox, tabs and pane headers name it.
-  const label = namer({ terminals: all, spaces: sp });
-  const detail = new Map(list.map(a => [a.address, /^\d+$/.test(label(a)) ? null : label(a)]));
-  const seen = {};
-  for (const a of list) { const k = `${a.space_name}\u0000${detail.get(a.address) ?? ""}`; seen[k] = (seen[k] ?? 0) + 1; }
+  const label = namer({ terminals: all, spaces: sp, agents: every });
+  const numbered = new Map();
   for (const a of list) {
-    if (detail.get(a.address) == null && seen[`${a.space_name}\u0000`] > 1) detail.set(a.address, label(a));
+    const data = facts.get(a.address);
+    data.title = label(a);
+    if (/^\d+$/.test(data.title)) numbered.set(a.space_name, (numbered.get(a.space_name) ?? 0) + 1);
   }
 
   // A row's details, as t3-inbox's and T3's thread card: on the row's right from its top. A control lit in the row speaks for itself instead.
-  // `key`: a sub-agent with a pane is also listed on its own, and each of its rows goes by itself.
   const details = (a, name, key = a.address) => {
     const machine = a.address.includes("/") ? a.address.split("/")[0] : null;
     const branch = ps.find((p) => p.pane === a.pane)?.branch, pic = programIcon(a.program, 12, t.muted);
@@ -155,12 +154,10 @@ export function agentEntries(view, t, { list, all, shown, ps, sp, now, byPriorit
 
   const row = (a, subs = [], ghost) => {
     const pic = programIcon(a.program, 16, t.foreground);
-    const more = detail.get(a.address);
-    const { status: st, own, viewed: on, pinned: isPinned, since } = facts.get(a.address);
+    const { title, status: st, own, viewed: on, pinned: isPinned, since } = facts.get(a.address);
     const pinId = `pin-${a.address}`, rowId = `ag-${a.address}`, iconId = `agent-fold-${a.address}`;
     // Hovered, or with the keyboard on the row or inside it.
     const offer = !ghost && (view.hovered === a.address || within(view, [rowId, pinId, `fold-${a.address}`]));
-    // As T3's rows: what you're on or what wants you leads; the rest recede until hovered, a working one fainter still.
     const leads = on || offer || st === "blocked" || st === "done";
     // Over the time's slot on hover, as in the shipped list; the two cross-fade, as T3's corner. Faded out it's no button.
     const pinButton = () => button(t, pinId, { icon: `mods/t3-agents/icons/${isPinned ? "pin-off" : "pin"}.svg`, label: isPinned ? "Unpin" : "Pin", surface: "row", hot: view.hot === pinId })
@@ -180,23 +177,15 @@ export function agentEntries(view, t, { list, all, shown, ps, sp, now, byPriorit
     // A row leads with what the agent is on; an automatic tab number says nothing.
     // Without a space header above (priority, pinned) the space follows, dim: whole, or not at all.
     const full = byPriority || isPinned;
-    const name = full ? more ?? (a.space_name || label(a)) : more ?? (/^\d+$/.test(label(a)) ? a.program?.name || label(a) : label(a));
-    const where = full && more && a.space_name && a.space_name !== more ? a.space_name : null;
+    const automatic = numbered.get(a.space_name) === 1 && /^\d+$/.test(title);
+    const name = automatic ? (full ? a.space_name : a.program?.name) || title : title;
+    const where = full && !automatic && a.space_name !== name ? a.space_name : null;
     // Its sub-agents' word, when it isn't its own, is marked as theirs.
     const fromKid = st !== "idle" && st !== own;
     const lead = (subs.length ? button(t, ghost ? undefined : iconId, { size: "tiny", surface: "row", label: view.isFolded(a.address) ? "Expand sub-agents" : "Collapse sub-agents", hot: !ghost && view.hot === iconId })
       : h_flex().size(16).flex_none().items_center().justify_center()).when(Boolean(pic), el => el.child(pic));
-    const time = div().flex_none().text_size(12).text_color(t.dim).opacity(offer ? 0 : 1).transition("opacity", MOTION).when(Boolean(since), el => el.child(duration(now - since)));
-    const base = h_flex()
-      .relative()
-      .w_full().min_w(0)
-      .px(8)
-      .h(ROW)
-      .flex_none()
-      .rounded(6)
-      .items_center()
-      .gap(10)
-      .opacity(st === "working" && !on && !offer ? 0.7 : 1)
+    const time = div().flex_none().text_size(12).text_color(t.muted).opacity(offer ? 0 : 1).transition("opacity", MOTION).when(Boolean(since), el => el.child(duration(now - since)));
+    const base = h_flex().relative().w_full().min_w(0).px(8).h(ROW).flex_none().rounded(6).items_center().gap(10)
       .when(on, (el) => el.bg(t.selected))
       .child(ghost ? lead : lead.id(iconId)
         .when(subs.length > 0, el => el.on_click((_e, cx) => {
@@ -211,16 +200,14 @@ export function agentEntries(view, t, { list, all, shown, ps, sp, now, byPriorit
       .child(h_flex().when(!ghost, el => el.id(`controls-${a.address}`)).flex_none().items_center().gap(4)
         .when(subs.length > 0, el => el.child(fold(a, subs, ghost)))
         // The time and the pin share one slot, T3's corner, so hovering moves nothing else.
-        .child(ghost ? h_flex().h(24).min_w(32).flex_none().items_center().justify_end().child(time)
-          : h_flex().id(`when-${a.address}`).relative().h(24).min_w(32).flex_none().items_center().justify_end()
-            .child(time)
-            .child(div().absolute().top(0).right(0).child(tip(view, t, pinId, isPinned ? "Unpin" : "Pin", pinButton()))))
-        .child(agentStatus(view, t, { status: st }, fromKid ? " (sub-agent)" : "", ghost ? undefined : `status-${a.address}`)));
+        .child(h_flex().relative().h(24).min_w(32).flex_none().items_center().justify_end().child(time)
+          .when(!ghost, el => el.id(`when-${a.address}`).child(div().absolute().top(0).right(0)
+            .child(tip(view, t, pinId, isPinned ? "Unpin" : "Pin", pinButton())))))
+        .child(agentStatus(view, t, st, fromKid ? " (sub-agent)" : "", ghost ? undefined : `status-${a.address}`)));
     if (ghost) return base;
     return stop(view, t, rowId, base
       .id(rowId)
-      .transition("opacity", MOTION)
-      .role("button").accessibility_label(label(a) || a.program?.name || a.address)
+      .role("button").accessibility_label(title || a.program?.name || a.address)
       .when(!on, el => el.hover(s => s.bg(t.hover)).active(s => s.bg(t.selected)))
       .when([view.hovered, view.details, view.detailsOut].includes(a.address), (el) => el.child(details(a, name)))
       .on_hover((over, cx) => {
@@ -246,23 +233,17 @@ export function agentEntries(view, t, { list, all, shown, ps, sp, now, byPriorit
     // As T3's section chevron; -2: its middle 22px from the sidebar's edge, under the headings' last button.
     return div().flex_none().mr(-2).text_color(color).child(foldArrow("t3-agents", ghost ? null : `chevron-${g.id}`, open, 12, color));
   };
-  // Drawn as Inbox's shelves, T3's: a dim label, then at the far edge the count and the chevron, an indicator that lights with its row.
   const shelf = (g, open, ghost) => {
-    const base = h_flex()
-      .mx(2).px(8)
-      .h(HEAD)
-      .flex_none()
-      .gap(8)
-      .items_center()
-      .text_size(12)
-      .font_medium()
-      .text_color(t.dim)
-      .child(div().flex_1().min_w(0).truncate().child(g.label))
-      .child(div().flex_none().font_normal().child(String(g.members.length)))
+    const urgent = g.id === `sec-${RANK.blocked}`;
+    const base = h_flex().px(8).h(HEAD).flex_none().gap(8).items_center().rounded(6).text_size(12).font_medium().text_color(urgent ? t.foreground : t.muted)
+      .child(div().min_w(0).truncate().child(g.label))
+      .child(div().flex_none().px(6).rounded(4).bg(alpha(urgent ? t.blocked : t.muted, "26")).child(String(g.members.length)))
+      .child(div().flex_1())
       .child(chevron(g, open, ghost));
     if (ghost) return base;
     return stop(view, t, g.id, hoverKept(view, "overGroup", g.id, base
       .id(g.id)
+      .hover(s => s.bg(t.hover))
       .role("button").accessibility_label(`${open ? "Collapse" : "Expand"} ${g.label}`)
       .on_click((_e, cx) => view.toggleFold(g.id, cx, g.id === "sec-1"))));
   };

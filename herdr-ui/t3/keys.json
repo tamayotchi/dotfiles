@@ -80,6 +80,12 @@
     "ctrl-alt-[": "t3-tabs.tab-prev",
     "cmd-shift-,": "t3-tabs.settings"
   },
+  "mod:tama-lazygit": {
+    "cmd-w": "overlay.close",
+    "ctrl-alt-shift-x": "overlay.close",
+    "cmd-shift-w": "overlay.close",
+    "ctrl-alt-x": "overlay.close"
+  },
   "mod:t3-picker": {
     "cmd-w": "overlay.close",
     "ctrl-alt-shift-x": "overlay.close",

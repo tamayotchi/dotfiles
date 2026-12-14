@@ -19,7 +19,8 @@ const lists = {
   agents: () => { reads.agents++; return agentList; },
 };
 const context = vm.createContext({ ...lists, shared: (k) => sharedValues[k] ?? null });
-vm.runInContext(strip(fs.readFileSync(path.join(__dirname, "name.js"), "utf8")) + "\nglobalThis.name = { namer, programOf, modStatus };", context);
+for (const file of ["tree.js", "name.js"]) vm.runInContext(strip(fs.readFileSync(path.join(__dirname, file), "utf8")), context);
+vm.runInContext("globalThis.name = { namer, programOf, modStatus, terminalByAddress };", context);
 const { namer, programOf, modStatus } = context.name;
 const named = (x = pane) => namer()(x);
 
@@ -27,8 +28,15 @@ const named = (x = pane) => namer()(x);
 // pane header, a tab bar and both sidebars each name what they draw.
 {
   const held = { terminals: lists.terminals(), spaces: lists.spaces(), agents: lists.agents() };
+  let scans = 0;
+  held.terminals = new Proxy(held.terminals, { get(list, key) {
+    if (key === "0") scans++;
+    return Reflect.get(list, key);
+  } });
+  context.name.terminalByAddress(held.terminals);
   reads.terminals = reads.spaces = reads.agents = 0;
   assert.equal(namer(held)(pane), "Release");
+  assert.equal(scans, 1, "labels reuse the terminal index already built for status");
   assert.deepEqual(reads, { terminals: 0, spaces: 0, agents: 0 }, "handed the draw's lists, it reads none again");
   assert.equal(namer({ terminals: held.terminals })(pane), "Release");
   assert.deepEqual(reads, { terminals: 0, spaces: 1, agents: 1 }, "it reads only what it wasn't handed");

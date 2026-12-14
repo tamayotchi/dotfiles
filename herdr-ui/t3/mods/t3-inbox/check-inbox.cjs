@@ -1764,6 +1764,8 @@ test("the agents list lights no one on a mod pane with no agent in its tab, and 
   a.tab = "ta"; f.mode = "lists"; f.env.layout = () => ({ id: "sidebar-lists", active: "lists" });
   f.env.focused = () => ({ tab: "th", pane: "ph", terminal: null, agent: "A" });
   assert.equal(find(f.loadAgents()(), "ag-A"), null, "folded away, and Home isn't where it is");
+  f.env.focused = () => ({ tab: "shell", pane: "ps", terminal: "sh", agent: "A" });
+  assert.equal(find(f.loadAgents()(), "ag-A"), null, "a shell doesn't select Herdr's fallback agent");
   f.env.focused = () => ({ tab: "ta", pane: "ph", terminal: null, agent: "A" });
   assert.ok(find(f.loadAgents()(), "ag-A"), "beside it, a folded row still shows the one in view");
 });

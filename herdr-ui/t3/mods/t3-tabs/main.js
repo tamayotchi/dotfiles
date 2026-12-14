@@ -2,7 +2,7 @@ import { View, div, image, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { spaces, panes, agents, terminals, run, openOverlay, focused, notify, theme, window, layout, settings, props, shared, setShared, nextCommand } from "herdr";
 import { modStatus, namer, programOf } from "./name.js";
-import { notNews, ownStatus, stillSettled, subAgents, terminalByAddress, treeStatus } from "./tree.js";
+import { agentTarget, listedAncestor, notNews, ownStatus, stillSettled, subAgents, terminalByAddress, treeStatus } from "./tree.js";
 import { statusMark } from "./status-mark.js";
 import { tip, glow, undoLabel } from "./tip.js";
 import { detailsFor, detailsAt } from "./details.js";
@@ -49,8 +49,8 @@ const NARROW = 360;
 // The panes you were in, the one you're in first, for Go to's order (T3's recent threads): kept by the `keys` copy, as it
 // always shows, so every way of moving counts. A closed pane leaves it.
 const RECENT = 30;
-function keepRecent() {
-  const here = focused()?.pane, open = new Set(panes().map(p => p.pane)), was = shared(KEY.recent) ?? [];
+function keepRecent(ps) {
+  const here = focused()?.pane, open = new Set(ps.map(p => p.pane)), was = shared(KEY.recent) ?? [];
   const next = [...(here ? [here] : []), ...was.filter(p => p !== here)].filter(p => open.has(p)).slice(0, RECENT);
   if (next.length !== was.length || next.some((p, i) => p !== was[i])) setShared(KEY.recent, next);
 }
@@ -172,15 +172,14 @@ export default class Tabs extends View {
       if (!["working", "blocked"].includes(modStatus(p))) await this.navigation.handle(`close-pane-now:${p.pane}`, cx);
       return;
     }
-    const byAddress = new Map(all.map(k => [k.address, k]));
-    let address = given ?? (f?.pane && !f.terminal ? (every.find(a => a.tab === f.tab && a.address === f.agent) ?? every.find(a => a.tab === f.tab))?.address
-      : f?.terminal ?? f?.agent ?? every.find(a => a.focused)?.address);
-    // One settled from its menu in the background moves nothing, as its card's Settle.
-    const inView = !given || f.terminal === given || every.find(a => a.focused)?.address === given;
-    const seen = new Set();
-    while (address && !every.some(a => a.address === address) && !seen.has(address)) { seen.add(address); address = byAddress.get(address)?.parent; }
-    const a = every.find(a => a.address === address), k = byAddress.get(address);
+    const byAddress = terminalByAddress(all), listed = new Map(every.map(a => [a.address, a]));
+    const currentAgent = every.find(a => a.focused)?.address;
+    const target = f.pane ? agentTarget(f, every) : f.terminal ?? f.agent ?? currentAgent;
+    const address = listedAncestor(given ?? target, byAddress, listed);
+    const a = listed.get(address), k = byAddress.get(address);
     if (!a) return;
+    // One settled from its menu in the background moves nothing, as its card's Settle.
+    const inView = !given || f.terminal === given || currentAgent === given;
     const kids = subAgents(every, all)(address), own = ownStatus(a.status, address, all);
     if ([own, ...kids].some(s => s === "working" || s === "blocked")) return;
     if (stillSettled(k, own, kids)) {
@@ -388,10 +387,10 @@ export default class Tabs extends View {
       });
     const t = theme(), w = window();
     if (part === "keys") {
-      this.navigation.advance();
-      rememberTerminal();
+      const { panes: ps } = this.navigation.advance();
+      rememberTerminal(ps);
       const space = syncPanel(this);
-      keepRecent();
+      keepRecent(ps);
       this.fitRow(w, Boolean(space) && space === shared(KEY.home));
       return div();
     }
@@ -427,23 +426,30 @@ export default class Tabs extends View {
           .when(w?.buttons && !panel.open, el => el.child(windowButtons()))));
     }
     if (part === "home") return this.homeRow(t, w, stopPress, windowButtons);
-    const space = spaces().find(p => p.active);
+    const snapshot = { spaces: spaces(), panes: panes(), agents: agents(), terminals: terminals() };
+    const { panes: ps, agents: every, terminals: all } = snapshot, space = snapshot.spaces.find(p => p.active);
     const root = layout(), { rail: sidebar, stack: sidebarMode } = sidebarParts(root);
     // At Home, none: Home itself tells where this is.
     const spaceTabs = Boolean(props()?.spaceTabs), inbox = !spaceTabs && sidebarMode?.active === "inbox";
-    const { tabs: shown, context: ctx } = this.navigation.frame(spaceTabs);
+    const { tabs: shown, context: ctx } = this.navigation.frame(spaceTabs, snapshot);
     // With the Inbox, the breadcrumb holds the tab in view and the parent's: the strip has the rest.
     const strip = ctx ? [...ctx.kin, ...ctx.programs] : shown;
-    // Each agent with its sub-agents (tree.js).
-    const every = agents(), all = terminals(), under = subAgents(every, all);
-    const byAddress = terminalByAddress(all);
-    const st = (a) => treeStatus(ownStatus(a.status, a.address, all), under(a.address));
-    const ps = panes(), tabName = namer({ terminals: all, agents: every }), now = Date.now();
+    const tabName = namer(snapshot), now = Date.now();
+    const byAddress = terminalByAddress(all), under = subAgents(every, all);
+    const byTab = new Map(strip.map(c => [c.id, { panes: [], agents: [] }]));
+    if (ctx?.tab) byTab.set(ctx.tab, { panes: [], agents: [] });
+    for (const p of ps) byTab.get(p.tab)?.panes.push(p);
+    for (const a of every) byTab.get(a.tab)?.agents.push(a);
     // In Lists a snooze's end brings a done mark back (statusOf) with nothing else changing: the earliest one redraws the strip.
     this.redrawAt(inbox ? Infinity : all.reduce((at, k) => { const wake = Number(k.labels?.snoozed); return wake > now && wake < at ? wake : at; }, Infinity), cx);
     // The tab's most urgent agent, ranked as the app ranks tabs; a done one only while it's still news.
     const statusOf = (c) => {
-      const words = [...every.filter(a => a.tab === c.id).map(a => st(a) === "done" && notNews(byAddress.get(a.address), a.status, under(a.address)) ? "idle" : st(a)), ...ps.filter(p => p.tab === c.id && p.mod).map(p => modStatus(p))];
+      const { agents, panes } = byTab.get(c.id);
+      const words = agents.map(a => {
+        const kids = under(a.address), state = treeStatus(ownStatus(a.status, a.address, all), kids);
+        return state === "done" && notNews(byAddress.get(a.address), a.status, kids) ? "idle" : state;
+      });
+      for (const p of panes) if (p.mod) words.push(modStatus(p));
       return words.includes("blocked") ? "blocked"
         : words.includes("done") ? "done"
         : words.includes("working") ? "working" : null;
@@ -451,14 +457,14 @@ export default class Tabs extends View {
     // A zoomed tab with more than one pane shows them, a segment each (paneGroup): in Lists the tab in view; with the Inbox a
     // program tab in view, or beside the agents in view the panes that aren't theirs, as its agents are in the breadcrumb.
     const zoomedIn = (tab) => {
-      const mine = ps.filter(p => p.tab === tab), z = mine.find(p => p.zoomed);
+      const mine = byTab.get(tab).panes, z = mine.find(p => p.zoomed);
       return mine.length > 1 && z ? { mine, z } : null;
     };
     /** @type {any[]} Tabs, zoomed tabs' panes and rules. */
-    const entries = strip.map(c => {
+    const entries = strip.map((c, index) => {
       const zi = c.active && zoomedIn(c.id);
       // In Lists it keeps the tab's status mark, as the tab did.
-      return { id: c.id, active: c.active, c, group: zi && { panes: zi.mine, z: zi.z, status: inbox ? null : statusOf(c) } };
+      return { id: c.id, active: c.active, c, index, group: zi && { panes: zi.mine, z: zi.z, status: inbox ? null : statusOf(c) } };
     });
     const work = ctx?.tab && !ctx.away ? zoomedIn(ctx.tab) : null;
     if (ctx) {
@@ -476,16 +482,17 @@ export default class Tabs extends View {
     this.room = ctx ? this.stripW ?? Math.min(stripWant, area) : area;
     const widths = this.tabWidths(entries, want), at = this.stripAt(entries, widths, Boolean(ctx));
     // With the Inbox showing, agents' tabs hold their place at the front: only the rest drag, among themselves.
-    const loose = (c) => !inbox || !every.some(a => a.tab === c.id);
+    const loose = (c) => !inbox || !byTab.get(c.id).agents.length;
     // A press holds a tab's id: an agent starting or a tab closing can change the bar under it.
     const pressedAt = strip.findIndex(c => c.id === this.pressed);
     const item = (c, i) => {
-      const lead = leadOf(ps.filter(p => p.tab === c.id));
+      const lead = leadOf(byTab.get(c.id).panes);
       const program = lead && programOf(lead);
       const name = nameOf(c, lead, tabName);
       // With the Inbox showing, what needs the person is the sidebar's to say, shown or hidden.
       const status = inbox ? null : statusOf(c);
-      const glyph = programIcon(program, 12, t.muted) ?? svg("mods/t3-tabs/icons/terminal.svg").size(12).text_color(t.muted);
+      const ink = c.active ? t.accent : t.muted;
+      const glyph = programIcon(program, 12, ink) ?? svg("mods/t3-tabs/icons/terminal.svg").size(12).text_color(ink);
       // Shared with the panel's tabs (tab.js); the drag, double-click rename and the click that selects are the bar's own.
       // A Lists tab keeps its end slot for its status, so its width doesn't move with it; the Inbox's tools have none (docs/adr/0002).
       return tab(this, t, `tab-${c.id}`, { mod: "mods/t3-tabs", label: name, icon: glyph, active: c.active, width: widths.get(c.id), mark: status && statusMark("mods/t3-tabs", t, status, 14),
@@ -500,7 +507,7 @@ export default class Tabs extends View {
           if (this.over === null) this.dragKeys.focus();
           this.over = c.id;
           cx.notify();
-        } }, el => el
+        } }, el => el.aria_selected(Boolean(c.active)).when(c.active, el => el.font_medium())
         // Dragged as a space is: the source fades, a line shows where it lands. `over` is null until the drag starts.
         .when(pressedAt === i && this.over !== null && this.over !== c.id, el => el.opacity(0.5))
         .when(pressedAt >= 0 && this.over === c.id && pressedAt !== i, el => el.child(
@@ -560,7 +567,7 @@ export default class Tabs extends View {
           .child(h_flex().id("tab-strip").flex_none().h_full().items_center().gap(TAB_GAP).ml(-at)
             .children(entries.map(e => e.rule ? div().id(e.id).w(1).h(16).mx(4).flex_none().bg(t.border)
               : e.group ? this.paneGroup(t, e, widths.get(e.id), { name: tabName, stopPress })
-              : item(e.c, strip.indexOf(e.c)))))
+              : item(e.c, e.index))))
           // A cut end fades out, in both modes: one way for the strip to run out of room, and a tab cut short reads as cut, not as
           // a narrow tab. 16px of the bar's own color in steps, there being no gradient fill for an element.
           .children(stripFades(t.chrome, this.tabStrip)))));

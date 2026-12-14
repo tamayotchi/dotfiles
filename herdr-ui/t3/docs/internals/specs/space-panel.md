@@ -4,6 +4,8 @@ The right-hand space panel's head (`t3-chrome` `part:"panel"`), its surface tabs
 
 Sources: T3 `09a54f01` `RightPanelTabs.tsx`, `ui/panel-tab-close-button.tsx`, `RightPanelEmptyState`.
 
+The personal layout uses `stock-panel`. Its 28px group selects Files, Changes or Agents in `panel-body`. Lazygit has its own button and opens a peek. The close shortcuts dismiss that peek and preserve the underlying tab. The surface tab rules below apply to `part:"panel"`.
+
 ## Column
 
 The rightmost full-height column: initially hidden, 540px wide by default, at least 360px, its outside divider draggable. No card: the 40px head and `panel-body` below it are one `chrome` surface from the top to the window's bottom, set apart from the work column by the root's 1px divider. The head's layout padding (12 each side) and the pages' own rows put content 12 in from the column's edges, so the head's panel-right stands where the tab bar's does with the panel closed (12 from the window edge, same 40px row). The width is one for the whole window.

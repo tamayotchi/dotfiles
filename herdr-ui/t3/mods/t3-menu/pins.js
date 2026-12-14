@@ -32,6 +32,7 @@ export function putBack(before, took) {
 // Drops pins of agents that ended, only for machines `all` has heard from: while starting or connecting, a machine's agents aren't listed yet.
 export function prunePins(all) {
   const pins = pinList();
+  if (!pins.length) return pins;
   const machine = (addr) => (addr.includes("/") ? addr.split("/")[0] : "");
   const heard = new Set(all.map((k) => machine(k.address)));
   const live = new Set(all.filter((k) => k.state === "live").map((k) => k.address));

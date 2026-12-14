@@ -1,8 +1,10 @@
 # Herdr T3
 
-A calm, T3 Code-like window for Herdr App that saves your attention as agents multiply. The default Inbox keeps agents that need you as cards, folds busy ones into Working, and waits for you to Settle finished ones; new work brings them back. Lists offers Spaces + Agents instead. Both include your other machines and share names, pins and status marks. Slim tabs, framed panes and an Actions run button surround the work. Files and the optional pulls.review page share a right-hand space panel.
+The personal Herdr T3 layout opens Spaces on the left with Files, Changes and Agents in the right panel. An exclamation mark in Spaces and tinted cards in Inbox flag work that needs you. Both sidebar modes keep the active space’s full tab row and include local and remote machines.
 
 ![Herdr T3](preview.png)
+
+> Use [herdr-t3.json](layouts/herdr-t3.json) for the personal build. Set `spaceTabs` for both sidebar modes and use `stock-panel` with built-in Files, Changes, the Agents tree and a separate Lazygit button. The breadcrumb and custom file tabs below describe the upstream variant.
 
 ## What you see
 
@@ -17,7 +19,7 @@ Built with Herdr's layout JSON and mod API, in T3 Code's proportions. The person
 | Sidebar | 256 logical px, min 208, max 480; outer edge draggable; `chrome` |
 | Brand / tabs / panel head | 40px high, window-drag regions |
 | Sidebar footer | 44px |
-| Spaces / Agents in Lists | Equal share, each at least 90px |
+| Spaces / Inbox switch | 32px below the brand with an accent icon on the selected tab |
 | Work area | `chrome`, including the gaps behind panes; 8px horizontal inset, 8px pane gaps and bottom inset |
 | Pane | `background`, radius 8, 2px border also in `background`; framed even alone |
 | Pane header | Always present outside Home, 28px, inside the pane |
@@ -32,17 +34,17 @@ The brand bar leaves room for macOS's window buttons, then, as T3's sidebar trig
 
 ### Inbox
 
-Inbox is selected at first. Its top row has a search field that lists compact matching rows in place, then Filter by space, New space and New tab in…. The filter offers All spaces and non-Home spaces that have Inbox entries before applying the filter or are already selected. Below, Pinned and Active cards fill the top; Working, Snoozed and Settled are folded shelves anchored to the bottom, each with a count, joining the cards' scroll when space runs out. A folded shelf still shows the row in view. Settled holds put-away agents and pages with Show more. Its header has the label, count and fold chevron.
+In Inbox the top row has a search field that lists compact matching rows in place, then Filter by space, New space and New tab in…. The filter offers All spaces and non-Home spaces that have Inbox entries before applying the filter or are already selected. Below, Pinned and Active cards fill the top; Working, Snoozed and Settled are folded shelves anchored to the bottom, each with a count, joining the cards' scroll when space runs out. A folded shelf still shows the row in view. Settled holds put-away agents and pages with Show more. Its header has the label, count and fold chevron.
 
-A card (78px with all three lines) shows the space and the state or time (Working with its duration, Needs you, Done, else age), the agent's title, and an optional branch ended by the program icon and a remote-machine mark. Viewed, needs-you and done titles are medium `foreground`, others `muted`; working cards sit at 70% until hovered or viewed. Settled and Snoozed entries are slim 36px rows whose time becomes Un-settle or Wake on hover; Snoozed rows show an `accent` alarm clock, and `Woke` is `blocked` text. Hovering a card or Agents row opens a details card at its right. Spec: [inbox](docs/internals/specs/inbox.md).
+A card (78px with all three lines) shows the space and the state or time (Working with its duration, Needs you, Done, else age), the agent's title, and an optional branch ended by the program icon and a remote-machine mark. Viewed, needs-you and done titles are medium `foreground`, others `muted`; working cards sit at 90% until hovered or viewed. Settled and Snoozed entries are slim 36px rows whose time becomes Un-settle or Wake on hover; Snoozed rows show an `accent` alarm clock, and `Woke` is `blocked` text. Hovering a card or Agents row opens a details card at its right. Spec: [inbox](docs/internals/specs/inbox.md).
 
 ### Lists
 
-Lists splits the sidebar into Spaces and Agents, each with a 32px heading aligned with the Inbox's top row. Spaces are 32px rows with a 16px mark and medium name, grouped by machine when there is more than one (an empty machine offers `New space here`). Unusual git facts show beside the name (`repo · branch ↑2 ↓1`; `main` and `master` left out), and worktrees nest under their repository with tree lines.
+Spaces counts open projects on the left and marks the active space with an accent bar. Agents shows a count and sort button on the right. Both headings are 32px high. Spaces are 32px rows with a 16px mark and medium name, grouped by machine when there is more than one (an empty machine offers `New space here`). Unusual git facts show beside the name (`repo · branch ↑2 ↓1`; `main` and `master` left out), and worktrees nest under their repository with tree lines.
 
 A machine reported as unable to keep agents running after logout has a warning in its heading, even while connected. Click it for Herdr's Add machine fix instructions; never run privileged commands automatically. A missing report shows no warning.
 
-Agents are 36px rows with a program icon, time in state (`<1m`, `5m`, `3h`, `2d`) that becomes a pin on hover, and the status mark; viewed and attention-needing agents stand out. Sort by space or priority, Pinned a group in both. Sub-agents fold under their parent; blocked or failed ones stay visible. Spec: [lists](docs/internals/specs/lists.md).
+Agents are 36px rows with a program icon, time in state (`<1m`, `5m`, `3h`, `2d`) that becomes a pin on hover, and the status mark; viewed and attention-needing agents stand out. Sort by space or priority, Pinned a group in both. Sub-agents start expanded. Hide N and Show N toggle the tree. Blocked or failed helpers stay visible. Spec: [lists](docs/internals/specs/lists.md).
 
 ### Tab bar
 
@@ -58,7 +60,7 @@ Details (`cmd-shift-b`) is a native popup under its button, 280 wide, up to 420 
 
 ### Panes and sub-agents
 
-A pane header shows the program icon, a meaningful name (left out when it is just the program's name, or when the Inbox breadcrumb already says it), the folder, the sub-agent button, and split, zoom and close controls that appear on hover or keyboard focus. Pane headers show no right-end status mark of their own. The sub-agent button reads `3 ⌄` for live descendants, tinted `blocked` when one needs you, with the working mark before the count while any descendant is at work; it opens a 280px list of descendants in tree order with their status marks. Spec: [pane](docs/internals/specs/pane.md).
+A pane header shows the program icon, a meaningful name (omitted when it repeats the program name, the explicit tab title of a single pane or the Inbox breadcrumb), the folder, the sub-agent button, and split, zoom and close controls that appear on hover or keyboard focus. Pane headers show no right-end status mark of their own. The sub-agent button reads `3 ⌄` for live descendants, tinted `blocked` when one needs you, with the working mark before the count while any descendant is at work; it opens a 280px list of descendants in tree order with their status marks. Spec: [pane](docs/internals/specs/pane.md).
 
 ### Space panel
 

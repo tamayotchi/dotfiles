@@ -7,6 +7,7 @@ import { focusStop, onStop, stop } from "./focus.js";
 import { inboxTop } from "./filter.js";
 import { FIRST, MORE, ago } from "./row-model.js";
 import { projectMark } from "./project.js";
+import { alpha } from "./color.js";
 
 // T3's slim rows and Show more (h-9) and its shelves' headers (h-8), logical px.
 export const SLIM = 36, SHELF = 32;
@@ -51,13 +52,12 @@ export function inboxList(view, t, model, drag, draw, cx) {
   const lit = (id, color) => view.hot === id ? t.foreground : color;
   const scoped = sp.filter((s) => scope.includes(s.id));
   const lane = (section, xs, draw, spacing) => drag.lane(section, xs, draw, spacing, fly);
-  // A shelf's header, folding it: label, then count and chevron at the far edge; the chevron is an indicator, lit with its row.
-  // As T3's: 2px in from the rows' edges, the count in normal weight.
   const shelf = (id, label, count, open, toggle) => {
-    const header = h_flex().id(id).h(SHELF).mx(2).px(8).gap(8).flex_none().items_center()
-      .text_size(12).font_medium().text_color(t.dim)
-      .child(div().flex_1().child(label))
-      .child(div().font_normal().child(String(count)));
+    const header = h_flex().id(id).h(SHELF).px(8).gap(8).flex_none().items_center().rounded(6).hover(s => s.bg(t.hover))
+      .text_size(12).font_medium().text_color(t.muted)
+      .child(div().child(label))
+      .child(div().px(6).rounded(4).bg(alpha(t.muted, "1f")).child(String(count)))
+      .child(div().flex_1());
     return stop(view, t, id, header.role("button").accessibility_label(`${open ? "Hide" : "Show"} ${label.toLowerCase()} agents`)
       .on_hover((on, cx) => {
         if (on) view.overShelf = id;

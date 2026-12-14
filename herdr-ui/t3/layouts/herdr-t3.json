@@ -75,7 +75,7 @@
       "size": {
         "px": 256
       },
-      "min": 263,
+      "min": 208,
       "max": 480,
       "background": "chrome",
       "resizable": false
