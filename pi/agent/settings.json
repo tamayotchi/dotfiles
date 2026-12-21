@@ -1,10 +1,10 @@
 {
-  "defaultModel": "gpt-6-astra",
-  "defaultProvider": "openai-codex",
+  "defaultModel": "claude-opus-5-5",
+  "defaultProvider": "anthropic",
   "defaultThinkingLevel": "high",
   "editorPaddingX": 0,
-  "hideThinkingBlock": true,
-  "lastChangelogVersion": "0.85.1",
+  "hideThinkingBlock": false,
+  "lastChangelogVersion": "1.10.0",
   "packages": [
     "~/.pi"
   ],
@@ -19,13 +19,23 @@
     "github-copilot/gpt-5.6-sol",
     "openai-codex/gpt-5.6-sol",
     "openai-codex/gpt-6-astra",
-    "openrouter/deepseek/deepseek-v4-pro"
+    "openrouter/deepseek/deepseek-v4-pro",
+    "anthropic/claude-opus-5-5"
   ],
-  "showCacheMissNotices": true,
   "defaultProjectTrust": "always",
   "markdown": {
     "mermaid": "streaming"
   },
   "doubleEscapeAction": "tree",
-  "treeFilterMode": "default"
+  "treeFilterMode": "default",
+  "notices": {
+    "cacheMisses": true,
+    "cacheWarming": true,
+    "compactionCosts": true,
+    "reasoningDrops": true
+  },
+  "extensionChangelogVersions": {
+    "{\"source\":\"npm:pi-web-access\",\"scope\":\"user\"}": "0.10.7"
+  },
+  "radiusIntroShown": true
 }

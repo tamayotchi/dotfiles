@@ -108,6 +108,10 @@ return {
         tsc = {
           cmd = { "tsgo", "--lsp", "--stdio" },
           root_dir = function(bufnr, on_dir)
+            -- tsgo panics on unnamed buffers (uri "file://"), so never attach to them
+            if vim.api.nvim_buf_get_name(bufnr) == "" then
+              return
+            end
             local project_root = vim.fs.root(bufnr, {
               { "tsconfig.json", "jsconfig.json" },
               { "package-lock.json", "yarn.lock", "pnpm-lock.yaml", "bun.lockb", "bun.lock", "package.json" },
