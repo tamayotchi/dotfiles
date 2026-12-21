@@ -6,12 +6,12 @@ end
 vim.api.nvim_create_autocmd("TextYankPost", {
   group = augroup("highlight_yank"),
   callback = function()
-    (vim.hl or vim.highlight).on_yank()
+    vim.hl.on_yank()
   end,
 })
 
 -- Resize splits if window got resized
-vim.api.nvim_create_autocmd({ "VimResized" }, {
+vim.api.nvim_create_autocmd("VimResized", {
   group = augroup("resize_splits"),
   callback = function()
     local current_tab = vim.fn.tabpagenr()
@@ -20,13 +20,12 @@ vim.api.nvim_create_autocmd({ "VimResized" }, {
   end,
 })
 
--- Go to last loc when opening a buffer
+-- Restore last cursor position when opening a buffer
 vim.api.nvim_create_autocmd("BufReadPost", {
   group = augroup("last_loc"),
   callback = function(event)
-    local exclude = { "gitcommit" }
     local buf = event.buf
-    if vim.tbl_contains(exclude, vim.bo[buf].filetype) or vim.b[buf].nvim_last_loc then
+    if vim.bo[buf].filetype == "gitcommit" or vim.b[buf].nvim_last_loc then
       return
     end
     vim.b[buf].nvim_last_loc = true
@@ -38,13 +37,12 @@ vim.api.nvim_create_autocmd("BufReadPost", {
   end,
 })
 
--- Close some filetypes with <q>
+-- Close auxiliary filetypes with <q>
 vim.api.nvim_create_autocmd("FileType", {
   group = augroup("close_with_q"),
   pattern = {
     "PlenaryTestPopup",
     "checkhealth",
-    "dbout",
     "gitsigns-blame",
     "help",
     "lspinfo",
@@ -55,6 +53,9 @@ vim.api.nvim_create_autocmd("FileType", {
   callback = function(event)
     vim.bo[event.buf].buflisted = false
     vim.schedule(function()
+      if not vim.api.nvim_buf_is_valid(event.buf) then
+        return
+      end
       vim.keymap.set("n", "q", function()
         vim.cmd("close")
         pcall(vim.api.nvim_buf_delete, event.buf, { force = true })
@@ -67,16 +68,16 @@ vim.api.nvim_create_autocmd("FileType", {
   end,
 })
 
--- Make it easier to close man-files when opened inline
+-- Keep inline man pages unlisted
 vim.api.nvim_create_autocmd("FileType", {
   group = augroup("man_unlisted"),
-  pattern = { "man" },
+  pattern = "man",
   callback = function(event)
     vim.bo[event.buf].buflisted = false
   end,
 })
 
--- Wrap and check for spell in text filetypes
+-- Wrap and spellcheck in prose filetypes
 vim.api.nvim_create_autocmd("FileType", {
   group = augroup("wrap_spell"),
   pattern = { "text", "plaintex", "typst", "gitcommit", "markdown" },
@@ -86,8 +87,8 @@ vim.api.nvim_create_autocmd("FileType", {
   end,
 })
 
--- Fix conceallevel for json files
-vim.api.nvim_create_autocmd({ "FileType" }, {
+-- Disable conceal in JSON files
+vim.api.nvim_create_autocmd("FileType", {
   group = augroup("json_conceal"),
   pattern = { "json", "jsonc", "json5" },
   callback = function()
@@ -95,8 +96,8 @@ vim.api.nvim_create_autocmd({ "FileType" }, {
   end,
 })
 
--- Auto create dir when saving a file
-vim.api.nvim_create_autocmd({ "BufWritePre" }, {
+-- Auto-create parent directories when saving a file
+vim.api.nvim_create_autocmd("BufWritePre", {
   group = augroup("auto_create_dir"),
   callback = function(event)
     if event.match:match("^%w%w+:[\\/][\\/]") then
@@ -104,5 +105,50 @@ vim.api.nvim_create_autocmd({ "BufWritePre" }, {
     end
     local file = vim.uv.fs_realpath(event.match) or event.match
     vim.fn.mkdir(vim.fn.fnamemodify(file, ":p:h"), "p")
+  end,
+})
+
+-- Native Neovim 0.12 Treesitter highlighting, folding, and lazy indentexpr
+local ts_registered = false
+local has_indent_query = {}
+
+vim.api.nvim_create_autocmd("FileType", {
+  group = augroup("treesitter"),
+  callback = function(event)
+    local buf = event.buf
+    if vim.bo[buf].buftype ~= "" then
+      return
+    end
+
+    if not ts_registered then
+      ts_registered = true
+      vim.treesitter.language.register("json", { "jsonc" })
+      vim.treesitter.language.register("markdown", "octo")
+    end
+
+    if not pcall(vim.treesitter.start, buf) then
+      return
+    end
+
+    -- Skip expensive foldexpr/indentexpr on large files to keep scrolling/typing fluid
+    if vim.api.nvim_buf_line_count(buf) > 5000 then
+      return
+    end
+
+    -- Enable Treesitter-based folding for the window displaying this buffer
+    for _, win in ipairs(vim.fn.win_findbuf(buf)) do
+      vim.wo[win][0].foldmethod = "expr"
+      vim.wo[win][0].foldexpr = "v:lua.vim.treesitter.foldexpr()"
+    end
+
+    local lang = vim.treesitter.language.get_lang(vim.bo[buf].filetype)
+    if lang then
+      if has_indent_query[lang] == nil then
+        has_indent_query[lang] = #vim.api.nvim_get_runtime_file("queries/" .. lang .. "/indents.scm", false) > 0
+      end
+      if has_indent_query[lang] then
+        vim.bo[buf].indentexpr = "v:lua.require'nvim-treesitter'.indentexpr()"
+      end
+    end
   end,
 })

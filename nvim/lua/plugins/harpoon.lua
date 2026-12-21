@@ -4,24 +4,22 @@ return {
   dependencies = {
     "nvim-lua/plenary.nvim",
   },
-  keys = function()
-    return {
-      {
-        "<leader>ha",
-        function()
-          require("harpoon"):list():add()
-        end,
-        desc = "Add File",
-      },
-      {
-        "<C-e>",
-        function()
-          require("harpoon").ui:toggle_quick_menu(require("harpoon"):list())
-        end,
-        desc = "Toggle Harpoon Menu",
-      },
-    }
-  end,
+  keys = {
+    {
+      "<leader>ha",
+      function()
+        require("harpoon"):list():add()
+      end,
+      desc = "Add File",
+    },
+    {
+      "<C-e>",
+      function()
+        require("harpoon").ui:toggle_quick_menu(require("harpoon"):list())
+      end,
+      desc = "Toggle Harpoon Menu",
+    },
+  },
   opts = {
     settings = {
       save_on_toggle = true,

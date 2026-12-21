@@ -1,9 +1,10 @@
 local function git(dir, args)
-  local out = vim.fn.systemlist("git -C " .. vim.fn.shellescape(dir) .. " " .. args)
-  if vim.v.shell_error ~= 0 then
+  local cmd = vim.list_extend({ "git", "-C", dir }, args)
+  local result = vim.system(cmd, { text = true }):wait()
+  if result.code ~= 0 then
     return nil
   end
-  return out[1]
+  return vim.trim(result.stdout or "")
 end
 
 local function web_url(remote)
@@ -27,20 +28,20 @@ local function copy_permalink()
   local dir = vim.fn.fnamemodify(filepath, ":h")
   local line = vim.api.nvim_win_get_cursor(0)[1]
 
-  local rel_path = git(dir, "ls-files --full-name -- " .. vim.fn.shellescape(filepath))
+  local rel_path = git(dir, { "ls-files", "--full-name", "--", filepath })
   if not rel_path or rel_path == "" then
     vim.notify("File is not tracked by git", vim.log.levels.ERROR)
     return
   end
 
-  local remote = git(dir, "remote get-url origin")
+  local remote = git(dir, { "remote", "get-url", "origin" })
   local base = remote and web_url(remote)
   if not base then
     vim.notify("Unsupported or missing git remote", vim.log.levels.ERROR)
     return
   end
 
-  local head = git(dir, "symbolic-ref --short refs/remotes/origin/HEAD")
+  local head = git(dir, { "symbolic-ref", "--short", "refs/remotes/origin/HEAD" })
   local branch = head and head:match("origin/(.+)")
   if not branch then
     vim.notify("Could not detect default branch", vim.log.levels.ERROR)
@@ -54,7 +55,7 @@ end
 
 return {
   "lewis6991/gitsigns.nvim",
-  event = "BufReadPre",
+  event = "VeryLazy",
   opts = {
     on_attach = function(bufnr)
       local gitsigns = require("gitsigns")
